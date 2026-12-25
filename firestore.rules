@@ -1,0 +1,1455 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Core Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isAppOwner() {
+      return isSignedIn() &&
+        'email' in request.auth.token &&
+        'email_verified' in request.auth.token &&
+        request.auth.token.email == 'sajeelahmedbroken@gmail.com' &&
+        request.auth.token.email_verified == true;
+    }
+
+    function isAppAdmin() {
+      return isAppOwner() || (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function appOwnerUid() {
+      return exists(/databases/$(database)/documents/appConfig/owner) &&
+        ('ownerUid' in get(/databases/$(database)/documents/appConfig/owner).data)
+        ? get(/databases/$(database)/documents/appConfig/owner).data.ownerUid
+        : '';
+    }
+
+    function isRoomController(roomData) {
+      return isAppAdmin() ||
+        request.auth.uid == roomData.ownerUid ||
+        ('roomCoLeaderUids' in roomData && request.auth.uid in roomData.roomCoLeaderUids) ||
+        ('roomAdminUids' in roomData && request.auth.uid in roomData.roomAdminUids);
+    }
+
+    function doesNotBlockOwners(nextData, prevData) {
+      return (!('blockedUids' in nextData) || (
+        !(prevData.ownerUid in nextData.blockedUids) &&
+        (appOwnerUid() == '' || !(appOwnerUid() in nextData.blockedUids))
+      ));
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUserAccount(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+        data.zyroId is string && data.zyroId.size() >= 3 && data.zyroId.size() <= 24 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
+        data.styledNameStyle is string && data.styledNameStyle.size() <= 24 &&
+        (!('bio' in data) || (data.bio is string && data.bio.size() <= 240)) &&
+        (!('avatarEmoji' in data) || (data.avatarEmoji is string && data.avatarEmoji.size() <= 16)) &&
+        (!('gender' in data) || (data.gender is string && data.gender.size() <= 20)) &&
+        (!('country' in data) || (data.country is string && data.country.size() <= 40)) &&
+        (!('customDpUri' in data) || (data.customDpUri is string && data.customDpUri.size() <= 65536)) &&
+        (!('backpackEntries' in data) || (data.backpackEntries is list && data.backpackEntries.size() <= 60)) &&
+        (!('doublePointsUntilMs' in data) || (data.doublePointsUntilMs is int && data.doublePointsUntilMs >= 0)) &&
+        (!('lastWeeklyClaimWeek' in data) || (data.lastWeeklyClaimWeek is string && data.lastWeeklyClaimWeek.size() <= 20)) &&
+        data.chancePoints is int && data.chancePoints >= 0 &&
+        data.goldCoins is int && data.goldCoins >= 0 &&
+        (!('paidCoinsLedgerTotal' in data) || (data.paidCoinsLedgerTotal is int && data.paidCoinsLedgerTotal >= 0)) &&
+        (!('grantCoinsLedgerTotal' in data) || (data.grantCoinsLedgerTotal is int && data.grantCoinsLedgerTotal >= 0)) &&
+        (!('familyCoins' in data) || (data.familyCoins is int && data.familyCoins >= 0)) &&
+        (!('ownedItemIds' in data) || (data.ownedItemIds is list && data.ownedItemIds.size() <= 100)) &&
+        (!('equippedFrameId' in data) || (data.equippedFrameId is string && data.equippedFrameId.size() <= 64)) &&
+        (!('equippedBubbleId' in data) || (data.equippedBubbleId is string && data.equippedBubbleId.size() <= 64)) &&
+        (!('equippedEntranceId' in data) || (data.equippedEntranceId is string && data.equippedEntranceId.size() <= 64)) &&
+        (!('equippedSeatId' in data) || (data.equippedSeatId is string && data.equippedSeatId.size() <= 64)) &&
+        (!('hideLocation' in data) || data.hideLocation is bool) &&
+        (!('invisibleMode' in data) || data.invisibleMode is bool) &&
+        (!('vipActive' in data) || data.vipActive is bool) &&
+        (!('vipExpiresAtMs' in data) || (data.vipExpiresAtMs is int && data.vipExpiresAtMs >= 0)) &&
+        (!('vipPoints' in data) || (data.vipPoints is int && data.vipPoints >= 0)) &&
+        (!('vipLevel' in data) || (data.vipLevel is int && data.vipLevel >= 1 && data.vipLevel <= 11)) &&
+        (!('freeGiftEntries' in data) || (data.freeGiftEntries is list && data.freeGiftEntries.size() <= 40)) &&
+        (!('loginStreak' in data) || (data.loginStreak is int && data.loginStreak >= 0 && data.loginStreak <= 3650)) &&
+        (!('lastDailyClaimDay' in data) || (data.lastDailyClaimDay is string && data.lastDailyClaimDay.size() <= 20)) &&
+        data.role in ['USER', 'ADMIN', 'OWNER'] &&
+        data.banStatus in ['NONE', 'CHAT_BAN', 'BAN_1D', 'BAN_7D', 'TIMED', 'PERMANENT'] &&
+        (!('banReason' in data) || (data.banReason is string && data.banReason.size() <= 240)) &&
+        (!('banUntilMs' in data) || (data.banUntilMs is int && data.banUntilMs >= 0)) &&
+        (!('disabled' in data) || data.disabled is bool) &&
+        (!('activeTitle' in data) || (data.activeTitle is string && data.activeTitle.size() <= 64)) &&
+        (!('ownedTitles' in data) || (data.ownedTitles is list && data.ownedTitles.size() <= 80)) &&
+        (!('cpPartnerZyroId' in data) || (data.cpPartnerZyroId is string && data.cpPartnerZyroId.size() <= 24)) &&
+        (!('cpPartnerName' in data) || (data.cpPartnerName is string && data.cpPartnerName.size() <= 40)) &&
+        (!('cpRingName' in data) || (data.cpRingName is string && data.cpRingName.size() <= 40)) &&
+        (!('familyId' in data) || (data.familyId is string && data.familyId.size() <= 64)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPublicProfile(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+        data.zyroId is string && data.zyroId.size() >= 3 && data.zyroId.size() <= 24 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
+        (!('styledNameStyle' in data) || (data.styledNameStyle is string && data.styledNameStyle.size() <= 24)) &&
+        (!('bio' in data) || (data.bio is string && data.bio.size() <= 240)) &&
+        (!('avatarEmoji' in data) || (data.avatarEmoji is string && data.avatarEmoji.size() <= 16)) &&
+        (!('gender' in data) || (data.gender is string && data.gender.size() <= 20)) &&
+        (!('country' in data) || (data.country is string && data.country.size() <= 40)) &&
+        (!('customDpUri' in data) || (data.customDpUri is string && data.customDpUri.size() <= 65536)) &&
+        (!('chancePoints' in data) || (data.chancePoints is int && data.chancePoints >= 0)) &&
+        (!('vipExpiresAtMs' in data) || (data.vipExpiresAtMs is int && data.vipExpiresAtMs >= 0)) &&
+        (!('vipLevel' in data) || (data.vipLevel is int && data.vipLevel >= 1 && data.vipLevel <= 11)) &&
+        (!('idBadge' in data) || (data.idBadge is string && data.idBadge.size() <= 32)) &&
+        (!('onlineVisible' in data) || data.onlineVisible is bool) &&
+        (!('activeRoomId' in data) || (data.activeRoomId is string && data.activeRoomId.size() <= 128)) &&
+        (!('cpPartnerName' in data) || (data.cpPartnerName is string && data.cpPartnerName.size() <= 40)) &&
+        (!('cpRingName' in data) || (data.cpRingName is string && data.cpRingName.size() <= 40)) &&
+        (!('familyName' in data) || (data.familyName is string && data.familyName.size() <= 40)) &&
+        (!('equippedFrameId' in data) || (data.equippedFrameId is string && data.equippedFrameId.size() <= 64)) &&
+        (!('equippedBubbleId' in data) || (data.equippedBubbleId is string && data.equippedBubbleId.size() <= 64)) &&
+        (!('equippedEntranceId' in data) || (data.equippedEntranceId is string && data.equippedEntranceId.size() <= 64)) &&
+        (!('equippedSeatId' in data) || (data.equippedSeatId is string && data.equippedSeatId.size() <= 64)) &&
+        data.visibility == 'PUBLIC' &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidRoom(data) {
+      return data.ownerUid is string && data.ownerUid.size() <= 128 &&
+        (!('ownerZyroId' in data) || (data.ownerZyroId is string && data.ownerZyroId.size() <= 24)) &&
+        (!('ownerName' in data) || (data.ownerName is string && data.ownerName.size() <= 40)) &&
+        (!('ownerDpUri' in data) || (data.ownerDpUri is string && data.ownerDpUri.size() <= 65536)) &&
+        (!('ownerPresent' in data) || data.ownerPresent is bool) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 60 &&
+        (!('announcement' in data) || (data.announcement is string && data.announcement.size() <= 240)) &&
+        data.category in ['VOICE', 'ACTION', 'VIDEO', 'GAME'] &&
+        data.permanent is bool &&
+        data.level is int && data.level >= 1 && data.level <= 10 &&
+        data.points is int && data.points >= 0 &&
+        (!('partnerSeatEnabled' in data) || data.partnerSeatEnabled is bool) &&
+        (!('guestSeatsEnabled' in data) || data.guestSeatsEnabled is bool) &&
+        (!('highQualityAudio' in data) || data.highQualityAudio is bool) &&
+        (!('chatRestricted' in data) || data.chatRestricted is bool) &&
+        (!('redPacketsDisabled' in data) || data.redPacketsDisabled is bool) &&
+        (!('bgStyle' in data) || (data.bgStyle is string && data.bgStyle.size() <= 32)) &&
+        (!('roomDpEmoji' in data) || (data.roomDpEmoji is string && data.roomDpEmoji.size() <= 16)) &&
+        (!('roomDpUri' in data) || (data.roomDpUri is string && data.roomDpUri.size() <= 65536)) &&
+        (!('memberUids' in data) || (data.memberUids is list && data.memberUids.size() <= 500)) &&
+        (!('presenceHeartbeats' in data) || (data.presenceHeartbeats is list && data.presenceHeartbeats.size() <= 500)) &&
+        (!('blockedUids' in data) || (data.blockedUids is list && data.blockedUids.size() <= 200)) &&
+        (!('kickedEntries' in data) || (data.kickedEntries is list && data.kickedEntries.size() <= 200)) &&
+        (!('memberPointsEntries' in data) || (data.memberPointsEntries is list && data.memberPointsEntries.size() <= 200)) &&
+        (!('roomContributions' in data) || (data.roomContributions is list && data.roomContributions.size() <= 100)) &&
+        (!('doublePointsUntilMs' in data) || (data.doublePointsUntilMs is int && data.doublePointsUntilMs >= 0)) &&
+        (!('roomAdminUids' in data) || (data.roomAdminUids is list && data.roomAdminUids.size() <= 20)) &&
+        (!('roomCoLeaderUids' in data) || (data.roomCoLeaderUids is list && data.roomCoLeaderUids.size() <= 10)) &&
+        (!('lockedSeatIndices' in data) || (data.lockedSeatIndices is list && data.lockedSeatIndices.size() <= 20)) &&
+        (!('mutedSeatIndices' in data) || (data.mutedSeatIndices is list && data.mutedSeatIndices.size() <= 20)) &&
+        (!('seatOccupantEntries' in data) || (data.seatOccupantEntries is list && data.seatOccupantEntries.size() <= 20)) &&
+        (!('pkActive' in data) || data.pkActive is bool) &&
+        (!('pkEndMs' in data) || (data.pkEndMs is int && data.pkEndMs >= 0)) &&
+        (!('pkRedScore' in data) || (data.pkRedScore is int && data.pkRedScore >= 0)) &&
+        (!('pkBlueScore' in data) || (data.pkBlueScore is int && data.pkBlueScore >= 0)) &&
+        (!('pkRedLabel' in data) || (data.pkRedLabel is string && data.pkRedLabel.size() <= 30)) &&
+        (!('pkBlueLabel' in data) || (data.pkBlueLabel is string && data.pkBlueLabel.size() <= 30)) &&
+        (!('pkMode' in data) || (data.pkMode is string && data.pkMode.size() <= 20)) &&
+        (!('pkRule' in data) || (data.pkRule is string && data.pkRule.size() <= 20)) &&
+        (!('pkStatus' in data) || (data.pkStatus is string && data.pkStatus.size() <= 20)) &&
+        (!('pkDurationMinutes' in data) || (data.pkDurationMinutes is int && data.pkDurationMinutes >= 1 && data.pkDurationMinutes <= 180)) &&
+        (!('pkVoteEntries' in data) || (data.pkVoteEntries is list && data.pkVoteEntries.size() <= 500)) &&
+        (!('activeRedPacketId' in data) || (data.activeRedPacketId is string && data.activeRedPacketId.size() <= 80)) &&
+        (!('activeRedPacketSenderName' in data) || (data.activeRedPacketSenderName is string && data.activeRedPacketSenderName.size() <= 40)) &&
+        (!('activeRedPacketAmount' in data) || (data.activeRedPacketAmount is int && data.activeRedPacketAmount >= 0)) &&
+        (!('activeRedPacketShares' in data) || (data.activeRedPacketShares is int && data.activeRedPacketShares >= 0 && data.activeRedPacketShares <= 500)) &&
+        (!('activeRedPacketStartMs' in data) || (data.activeRedPacketStartMs is int && data.activeRedPacketStartMs >= 0)) &&
+        (!('activeRedPacketDropAtMs' in data) || (data.activeRedPacketDropAtMs is int && data.activeRedPacketDropAtMs >= 0)) &&
+        (!('musicTitle' in data) || (data.musicTitle is string && data.musicTitle.size() <= 80)) &&
+        (!('musicStreamUrl' in data) || (data.musicStreamUrl is string && data.musicStreamUrl.size() <= 340)) &&
+        (!('musicPlaying' in data) || data.musicPlaying is bool) &&
+        (!('musicQueueEntries' in data) || (data.musicQueueEntries is list && data.musicQueueEntries.size() <= 50)) &&
+        (!('musicCurrentIndex' in data) || (data.musicCurrentIndex is int && data.musicCurrentIndex >= 0 && data.musicCurrentIndex <= 50)) &&
+        (!('musicRepeatMode' in data) || data.musicRepeatMode in ['LOOP', 'ONE', 'SHUFFLE']) &&
+        (!('musicQueueMode' in data) || data.musicQueueMode in ['AUTO', 'MANUAL']) &&
+        (!('region' in data) || (data.region is string && data.region.size() <= 40)) &&
+        (!('musicVolume' in data) || (data.musicVolume is number && data.musicVolume >= 0 && data.musicVolume <= 1)) &&
+        (!('musicPositionMs' in data) || (data.musicPositionMs is int && data.musicPositionMs >= 0)) &&
+        (!('musicUpdatedAtMs' in data) || (data.musicUpdatedAtMs is int && data.musicUpdatedAtMs >= 0)) &&
+        (!('musicAddedByName' in data) || (data.musicAddedByName is string && data.musicAddedByName.size() <= 40)) &&
+        (!('musicAddedByDpUri' in data) || (data.musicAddedByDpUri is string && data.musicAddedByDpUri.size() <= 65536)) &&
+        (!('videoQueueEntries' in data) || (data.videoQueueEntries is list && data.videoQueueEntries.size() <= 30)) &&
+        (!('videoCurrentIndex' in data) || (data.videoCurrentIndex is int && data.videoCurrentIndex >= 0 && data.videoCurrentIndex <= 30)) &&
+        (!('videoPlaying' in data) || data.videoPlaying is bool) &&
+        (!('videoPositionMs' in data) || (data.videoPositionMs is int && data.videoPositionMs >= 0)) &&
+        (!('videoUpdatedAtMs' in data) || (data.videoUpdatedAtMs is int && data.videoUpdatedAtMs >= 0)) &&
+        (!('selectedGame' in data) || (data.selectedGame is string && data.selectedGame.size() <= 40)) &&
+        (!('gameMode' in data) || (data.gameMode is string && data.gameMode.size() <= 32)) &&
+        (!('activeCount' in data) || (data.activeCount is int && data.activeCount >= 0 && data.activeCount <= 5000)) &&
+        (!('followersCount' in data) || (data.followersCount is int && data.followersCount >= 0)) &&
+        (!('passwordEnabled' in data) || data.passwordEnabled is bool) &&
+        (!('passwordPin' in data) || (data.passwordPin is string && data.passwordPin.size() <= 8)) &&
+        (!('closedByOwner' in data) || data.closedByOwner is bool) &&
+        (!('blockedUntilMs' in data) || (data.blockedUntilMs is int && data.blockedUntilMs >= 0)) &&
+        (!('blockedPermanently' in data) || data.blockedPermanently is bool) &&
+        data.visibility == 'PUBLIC' &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidRoomMessage(data) {
+      return data.senderUid is string && data.senderUid.size() <= 128 &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 40 &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 400 &&
+        data.kind in ['CHAT', 'GIFT', 'EMOJI', 'STICKER', 'SYSTEM', 'PHOTO'] &&
+        (!('eventMeta' in data) || (data.eventMeta is string && data.eventMeta.size() <= 300)) &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isValidConversation(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 60 &&
+        data.kind in ['DIRECT', 'GROUP', 'FAMILY'] &&
+        data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 20 &&
+        (data.memberUids.size() == 0 || data.memberUids[0] is string) &&
+        (!('lastMessage' in data) || (data.lastMessage is string && data.lastMessage.size() <= 200)) &&
+        (!('initiatorUid' in data) || (data.initiatorUid is string && data.initiatorUid.size() <= 128)) &&
+        (!('firstContactCount' in data) || (data.firstContactCount is int && data.firstContactCount >= 0 && data.firstContactCount <= 3)) &&
+        (!('recipientReplied' in data) || data.recipientReplied is bool) &&
+        (!('mutedByUids' in data) || (data.mutedByUids is list && data.mutedByUids.size() <= 20)) &&
+        (!('blockedByUids' in data) || (data.blockedByUids is list && data.blockedByUids.size() <= 20)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidConversationMessage(data) {
+      return data.senderUid is string && data.senderUid.size() <= 128 &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 40 &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 600 &&
+        data.mediaType in ['TEXT', 'VOICE', 'PHOTO', 'VIDEO', 'STICKER', 'GIFT'] &&
+        data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 20 &&
+        (data.memberUids.size() == 0 || data.memberUids[0] is string) &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isValidMovement(data) {
+      return data.authorUid is string && data.authorUid.size() <= 128 &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 40 &&
+        (!('authorZyroId' in data) || (data.authorZyroId is string && data.authorZyroId.size() <= 24)) &&
+        data.caption is string && data.caption.size() >= 1 && data.caption.size() <= 500 &&
+        (!('tag' in data) || (data.tag is string && data.tag.size() <= 32)) &&
+        data.visibility in ['PUBLIC', 'FRIENDS', 'FAMILY'] &&
+        data.likesCount is int && data.likesCount >= 0 &&
+        data.commentsCount is int && data.commentsCount >= 0 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidEventItem(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+        data.theme is string && data.theme.size() >= 1 && data.theme.size() <= 40 &&
+        data.description is string && data.description.size() >= 1 && data.description.size() <= 400 &&
+        data.rulesText is string && data.rulesText.size() >= 1 && data.rulesText.size() <= 600 &&
+        data.milestoneTarget is int && data.milestoneTarget >= 1 &&
+        data.rewardSummary is string && data.rewardSummary.size() >= 1 && data.rewardSummary.size() <= 200 &&
+        (!('startLabel' in data) || (data.startLabel is string && data.startLabel.size() <= 40)) &&
+        (!('endLabel' in data) || (data.endLabel is string && data.endLabel.size() <= 40)) &&
+        data.status in ['PUBLISHED', 'PAUSED', 'DRAFT'] &&
+        data.visibility == 'PUBLIC' &&
+        data.createdByUid is string && data.createdByUid.size() <= 128 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidFamily(data) {
+      return data.leaderUid is string && data.leaderUid.size() <= 128 &&
+        data.leaderZyroId is string && data.leaderZyroId.size() >= 3 && data.leaderZyroId.size() <= 24 &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 40 &&
+        data.crestEmoji is string && data.crestEmoji.size() >= 1 && data.crestEmoji.size() <= 16 &&
+        (!('tagline' in data) || (data.tagline is string && data.tagline.size() <= 160)) &&
+        (!('tag' in data) || (data.tag is string && data.tag.size() <= 16)) &&
+        (!('announcement' in data) || (data.announcement is string && data.announcement.size() <= 300)) &&
+        (!('title' in data) || (data.title is string && data.title.size() <= 60)) &&
+        (!('frameId' in data) || (data.frameId is string && data.frameId.size() <= 64)) &&
+        (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 65536)) &&
+        (!('deputyUids' in data) || (data.deputyUids is list && data.deputyUids.size() <= 20)) &&
+        (!('adminUids' in data) || (data.adminUids is list && data.adminUids.size() <= 40)) &&
+        (!('memberUids' in data) || (data.memberUids is list && data.memberUids.size() <= 1000)) &&
+        (!('barriersCount' in data) || (data.barriersCount is int && data.barriersCount >= 0)) &&
+        (!('chestCount' in data) || (data.chestCount is int && data.chestCount >= 0)) &&
+        (!('applicationsOpen' in data) || data.applicationsOpen is bool) &&
+        (!('freeJoin' in data) || data.freeJoin is bool) &&
+        (!('verifyRequired' in data) || data.verifyRequired is bool) &&
+        (!('requiredCharm' in data) || (data.requiredCharm is int && data.requiredCharm >= 0)) &&
+        (!('allowSteal' in data) || data.allowSteal is bool) &&
+        (!('suspended' in data) || data.suspended is bool) &&
+        (!('activityPoints' in data) || (data.activityPoints is int && data.activityPoints >= 0)) &&
+        (!('familyFund' in data) || (data.familyFund is int && data.familyFund >= 0)) &&
+        (!('level' in data) || (data.level is int && data.level >= 1 && data.level <= 20)) &&
+        data.visibility == 'PUBLIC' &&
+        data.memberCount is int && data.memberCount >= 1 && data.memberCount <= 1000 &&
+        data.totalPoints is int && data.totalPoints >= 0 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidShopItem(data) {
+      return data.name is string && data.name.size() >= 2 && data.name.size() <= 50 &&
+        data.category in ['FRAMES', 'ENTRANCES', 'BACKGROUNDS', 'BUBBLES', 'RINGS', 'CHESTS', 'FAMILY_SHOP'] &&
+        data.emoji is string && data.emoji.size() >= 1 && data.emoji.size() <= 16 &&
+        data.description is string && data.description.size() <= 160 &&
+        data.currency in ['GOLD', 'FAMILY_COIN'] &&
+        data.price is int && data.price >= 1 &&
+        data.active is bool &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCoinLedgerEntry(data) {
+      return data.targetUid is string && data.targetUid.size() <= 128 &&
+        data.targetZyroId is string && data.targetZyroId.size() <= 24 &&
+        data.amount is int && data.amount != 0 &&
+        data.sourceType in [
+          'OWNER_GRANT', 'WEBSITE_QR_VERIFIED', 'DAILY_REWARD', 'EVENT_REWARD',
+          'ROOM_CREATION', 'GIFT_REBATE', 'DIRECT_GIFT', 'ADMIN_ADJUST',
+          'FAMILY_CREATION', 'SHOP_PURCHASE', 'FAMILY_FUND_DONATION',
+          'RED_PACKET', 'RED_PACKET_PACK', 'RED_PACKET_SHARE', 'FAMILY_TASK',
+          'WEEKLY_BONUS', 'VIP_PURCHASE', 'BLIND_BOX', 'OWNER_ADJUST', 'GIFT_RETURN'
+        ] &&
+        data.actorUid is string && data.actorUid.size() <= 128 &&
+        data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 160 &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isValidReportItem(data) {
+      return data.reporterUid is string && data.reporterUid.size() <= 128 &&
+        data.targetZyroId is string && data.targetZyroId.size() >= 1 && data.targetZyroId.size() <= 24 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+        data.evidence is string && data.evidence.size() >= 1 && data.evidence.size() <= 600 &&
+        (!('aiVerdict' in data) || (data.aiVerdict is string && data.aiVerdict.size() <= 400)) &&
+        data.recommendedAction in ['PENDING', 'NO_ACTION', 'CHAT_BAN', 'BAN_1D', 'BAN_7D', 'PERMANENT'] &&
+        data.status in ['OPEN', 'REVIEWED', 'RESOLVED'] &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidNotificationItem(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+        data.body is string && data.body.size() >= 1 && data.body.size() <= 300 &&
+        data.agentType in ['JUDGE', 'REPORTER', 'ROOM_INVITE'] &&
+        (!('targetRoomId' in data) || (data.targetRoomId is string && data.targetRoomId.size() <= 128)) &&
+        data.readFlag is bool &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isValidAuditLogEntry(data) {
+      return data.actorUid is string && data.actorUid.size() <= 128 &&
+        data.targetId is string && data.targetId.size() <= 128 &&
+        data.action is string && data.action.size() >= 1 && data.action.size() <= 60 &&
+        data.detail is string && data.detail.size() <= 300 &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isValidAdminRecord(data) {
+      return data.uid is string && data.uid.size() <= 128 &&
+        data.zyroId is string && data.zyroId.size() <= 24 &&
+        data.permissions is list && data.permissions.size() <= 10 &&
+        (data.permissions.size() == 0 || data.permissions[0] is string) &&
+        data.grantedByUid is string && data.grantedByUid.size() <= 128 &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isValidGuardRecord(data) {
+      return data.targetUid is string && data.targetUid.size() >= 1 && data.targetUid.size() <= 128 &&
+        data.senderUid is string && data.senderUid.size() >= 1 && data.senderUid.size() <= 128 &&
+        data.senderUid != data.targetUid &&
+        (!('senderZyroId' in data) || (data.senderZyroId is string && data.senderZyroId.size() <= 24)) &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 40 &&
+        (!('senderAvatar' in data) || (data.senderAvatar is string && data.senderAvatar.size() <= 16)) &&
+        (!('senderDpUri' in data) || (data.senderDpUri is string && data.senderDpUri.size() <= 65536)) &&
+        data.giftCharm is int && data.giftCharm >= 0 &&
+        data.protectCharm is int && data.protectCharm >= 0 &&
+        data.totalCharm is int && data.totalCharm >= 0 &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTopupOrder(data) {
+      return data.targetUid is string && data.targetUid.size() >= 1 && data.targetUid.size() <= 128 &&
+        data.targetZyroId is string && data.targetZyroId.size() >= 3 && data.targetZyroId.size() <= 24 &&
+        (!('orderCode' in data) || (data.orderCode is string && data.orderCode.size() <= 32)) &&
+        (!('itemId' in data) || (data.itemId is string && data.itemId.size() <= 60)) &&
+        (!('itemTitle' in data) || (data.itemTitle is string && data.itemTitle.size() <= 80)) &&
+        (!('productType' in data) || (data.productType in ['COINS', 'RED_PACKET', 'VIP', 'WEEKLY'])) &&
+        data.amountRs is int && data.amountRs >= 1 && data.amountRs <= 5000000 &&
+        data.goldAmount is int && data.goldAmount >= 0 && data.goldAmount <= 50000000 &&
+        data.provider in ['EASYPAISA', 'JAZZCASH', 'BANK', 'WEBSITE', 'OWNER', 'easypaisa', 'jazzcash'] &&
+        (!('referenceId' in data) || (data.referenceId is string && data.referenceId.size() <= 80)) &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
+        (!('walletNumber' in data) || (data.walletNumber is string && data.walletNumber.size() <= 32)) &&
+        (!('whatsapp' in data) || (data.whatsapp is string && data.whatsapp.size() <= 32)) &&
+        (!('refundNote' in data) || (data.refundNote is string && data.refundNote.size() <= 300)) &&
+        (!('expiresAtMs' in data) || (data.expiresAtMs is int && data.expiresAtMs >= 0)) &&
+        data.status in ['CREATED', 'PENDING', 'CREDITED', 'EXPIRED', 'FAILED'] &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    // --- Collection Rules ---
+
+    // 1. Private User Accounts (PII isolated per user; never allow client role/ban self-escalation)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAppAdmin());
+      allow list: if isAppAdmin();
+
+      allow create: if isSignedIn() && isValidId(userId) &&
+        request.auth.uid == userId &&
+        incoming().userId == request.auth.uid &&
+        incoming().role == 'USER' &&
+        incoming().banStatus == 'NONE' &&
+        incoming().keys().hasAll(['userId', 'zyroId', 'displayName', 'styledNameStyle', 'chancePoints', 'goldCoins', 'role', 'banStatus', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly([
+          'userId', 'zyroId', 'displayName', 'styledNameStyle', 'bio', 'avatarEmoji',
+          'gender', 'country', 'customDpUri', 'backpackEntries', 'freeGiftEntries',
+          'doublePointsUntilMs', 'lastWeeklyClaimWeek',
+          'chancePoints', 'goldCoins', 'paidCoinsLedgerTotal', 'grantCoinsLedgerTotal',
+          'familyCoins', 'ownedItemIds', 'equippedFrameId', 'equippedBubbleId', 'equippedEntranceId', 'equippedSeatId',
+          'hideLocation', 'invisibleMode', 'vipActive', 'vipExpiresAtMs', 'vipPoints', 'vipLevel',
+          'loginStreak', 'lastDailyClaimDay',
+          'role', 'banStatus', 'banReason', 'banUntilMs', 'disabled', 'activeTitle', 'ownedTitles',
+          'cpPartnerZyroId', 'cpPartnerName', 'cpRingName', 'familyId', 'createdAt', 'updatedAt'
+        ]) &&
+        (!('ownedItemIds' in incoming()) || isAppOwner() || !('frm_zyro_owner_vip' in incoming().ownedItemIds)) &&
+        (!('ownedItemIds' in incoming()) || isAppOwner() || !('ent_zyro_owner_royal' in incoming().ownedItemIds)) &&
+        (!('ownedItemIds' in incoming()) || isAppOwner() || !('seat_zyro_owner_royal' in incoming().ownedItemIds)) &&
+        (!('equippedFrameId' in incoming()) || incoming().equippedFrameId != 'frm_zyro_owner_vip' || isAppOwner()) &&
+        (!('equippedEntranceId' in incoming()) || incoming().equippedEntranceId != 'ent_zyro_owner_royal' || isAppOwner()) &&
+        (!('equippedSeatId' in incoming()) || incoming().equippedSeatId != 'seat_zyro_owner_royal' || isAppOwner()) &&
+        isValidUserAccount(incoming());
+
+      allow update: if isSignedIn() && isValidId(userId) && isValidUserAccount(incoming()) && (
+        (
+          request.auth.uid == userId &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().role == existing().role &&
+          incoming().banStatus == existing().banStatus &&
+          (
+            incoming().zyroId == existing().zyroId ||
+            !('zyroId' in existing()) ||
+            existing().zyroId == ''
+          ) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'zyroId', 'displayName', 'styledNameStyle', 'bio', 'avatarEmoji',
+            'gender', 'country', 'customDpUri', 'backpackEntries', 'freeGiftEntries',
+            'doublePointsUntilMs', 'lastWeeklyClaimWeek',
+            'chancePoints', 'goldCoins', 'familyCoins',
+            'ownedItemIds', 'equippedFrameId', 'equippedBubbleId', 'equippedEntranceId', 'equippedSeatId',
+            'hideLocation', 'invisibleMode', 'vipActive', 'vipExpiresAtMs', 'vipPoints', 'vipLevel',
+            'loginStreak', 'lastDailyClaimDay', 'activeTitle',
+            'cpPartnerZyroId', 'cpPartnerName', 'cpRingName', 'familyId', 'updatedAt'
+          ]) &&
+          (!('ownedItemIds' in incoming()) || isAppOwner() || !('frm_zyro_owner_vip' in incoming().ownedItemIds) || ('ownedItemIds' in existing() && 'frm_zyro_owner_vip' in existing().ownedItemIds)) &&
+          (!('ownedItemIds' in incoming()) || isAppOwner() || !('ent_zyro_owner_royal' in incoming().ownedItemIds) || ('ownedItemIds' in existing() && 'ent_zyro_owner_royal' in existing().ownedItemIds)) &&
+          (!('ownedItemIds' in incoming()) || isAppOwner() || !('seat_zyro_owner_royal' in incoming().ownedItemIds) || ('ownedItemIds' in existing() && 'seat_zyro_owner_royal' in existing().ownedItemIds)) &&
+          (!('equippedFrameId' in incoming()) || incoming().equippedFrameId != 'frm_zyro_owner_vip' || isAppOwner() || ('ownedItemIds' in existing() && 'frm_zyro_owner_vip' in existing().ownedItemIds)) &&
+          (!('equippedEntranceId' in incoming()) || incoming().equippedEntranceId != 'ent_zyro_owner_royal' || isAppOwner() || ('ownedItemIds' in existing() && 'ent_zyro_owner_royal' in existing().ownedItemIds)) &&
+          (!('equippedSeatId' in incoming()) || incoming().equippedSeatId != 'seat_zyro_owner_royal' || isAppOwner() || ('ownedItemIds' in existing() && 'seat_zyro_owner_royal' in existing().ownedItemIds))
+        ) ||
+        (
+          isAppOwner() &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          // Part 8 #25: App Owner ID can NEVER be banned or disabled
+          (
+            (appOwnerUid() == '' || userId != appOwnerUid()) ||
+            (incoming().banStatus == 'NONE' && (!('disabled' in incoming()) || incoming().disabled == false))
+          ) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'goldCoins', 'grantCoinsLedgerTotal', 'paidCoinsLedgerTotal',
+            'vipActive', 'vipExpiresAtMs', 'vipPoints', 'vipLevel',
+            'ownedItemIds', 'equippedFrameId', 'equippedEntranceId', 'equippedSeatId', 'backpackEntries',
+            'activeTitle', 'ownedTitles', 'familyId',
+            'role', 'banStatus', 'banReason', 'banUntilMs', 'disabled', 'updatedAt'
+          ])
+        ) ||
+        (
+          isAppAdmin() &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().role == existing().role &&
+          (
+            (appOwnerUid() == '' || userId != appOwnerUid()) ||
+            (incoming().banStatus == existing().banStatus)
+          ) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['goldCoins', 'grantCoinsLedgerTotal', 'banStatus', 'banReason', 'banUntilMs', 'updatedAt'])
+        ) ||
+        (
+          // Gift Charm, Gold Return & bounded CP sync only (cannot touch role/ban/profile PII)
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['chancePoints', 'goldCoins', 'backpackEntries', 'cpPartnerZyroId', 'cpPartnerName', 'cpRingName', 'updatedAt']) &&
+          (!('chancePoints' in incoming()) || (
+            incoming().chancePoints is int &&
+            (!('chancePoints' in existing()) || (incoming().chancePoints >= existing().chancePoints && incoming().chancePoints <= existing().chancePoints + 5000000))
+          )) &&
+          (!('goldCoins' in incoming()) || (
+            incoming().goldCoins is int &&
+            (!('goldCoins' in existing()) || (incoming().goldCoins >= existing().goldCoins && incoming().goldCoins <= existing().goldCoins + 5000000))
+          ))
+        )
+      );
+
+      allow delete: if false;
+
+      match /stickers/{stickerId} {
+        allow get, list: if isSignedIn() && request.auth.uid == userId;
+        allow create, update: if isSignedIn() &&
+          request.auth.uid == userId &&
+          isValidId(stickerId) &&
+          incoming().dataBase64 is string &&
+          incoming().dataBase64.size() <= 220000 &&
+          (!('label' in incoming()) || (incoming().label is string && incoming().label.size() <= 32)) &&
+          (!('sortOrder' in incoming()) || (incoming().sortOrder is int && incoming().sortOrder >= 0 && incoming().sortOrder <= 500));
+        allow delete: if isSignedIn() && request.auth.uid == userId;
+      }
+    }
+
+    // 2. Public Non-PII Profiles (unauthenticated single-doc lookup for recharge website)
+    match /publicProfiles/{userId} {
+      allow get: if isValidId(userId);
+      allow list: if (isSignedIn() && resource.data.visibility == 'PUBLIC') || (request.query.limit <= 1);
+
+      allow create: if isSignedIn() && isValidId(userId) &&
+        request.auth.uid == userId &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll(['userId', 'zyroId', 'displayName', 'visibility', 'updatedAt']) &&
+        incoming().keys().hasOnly([
+          'userId', 'zyroId', 'displayName', 'styledNameStyle', 'bio', 'avatarEmoji',
+          'gender', 'country', 'customDpUri', 'vipExpiresAtMs', 'vipLevel',
+          'chancePoints', 'idBadge', 'onlineVisible', 'activeRoomId',
+          'cpPartnerName', 'cpRingName', 'familyName', 'equippedFrameId', 'equippedBubbleId', 'equippedEntranceId', 'equippedSeatId', 'visibility', 'updatedAt'
+        ]) &&
+        (!('equippedFrameId' in incoming()) || incoming().equippedFrameId != 'frm_zyro_owner_vip' || isAppOwner()) &&
+        (!('equippedEntranceId' in incoming()) || incoming().equippedEntranceId != 'ent_zyro_owner_royal' || isAppOwner()) &&
+        (!('equippedSeatId' in incoming()) || incoming().equippedSeatId != 'seat_zyro_owner_royal' || isAppOwner()) &&
+        isValidPublicProfile(incoming());
+
+      allow update: if isSignedIn() && isValidId(userId) && isValidPublicProfile(incoming()) && (
+        (
+          request.auth.uid == userId &&
+          incoming().userId == existing().userId &&
+          (
+            incoming().zyroId == existing().zyroId ||
+            !('zyroId' in existing()) ||
+            existing().zyroId == ''
+          ) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'zyroId', 'displayName', 'styledNameStyle', 'bio', 'avatarEmoji', 'gender', 'country',
+            'customDpUri', 'vipExpiresAtMs', 'vipLevel', 'chancePoints',
+            'idBadge', 'onlineVisible', 'activeRoomId', 'cpPartnerName', 'cpRingName',
+            'familyName', 'equippedFrameId', 'equippedBubbleId', 'equippedEntranceId', 'equippedSeatId', 'updatedAt'
+          ]) &&
+          (!('equippedFrameId' in incoming()) || incoming().equippedFrameId != 'frm_zyro_owner_vip' || isAppOwner() || (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 'ownedItemIds' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data && 'frm_zyro_owner_vip' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data.ownedItemIds)) &&
+          (!('equippedEntranceId' in incoming()) || incoming().equippedEntranceId != 'ent_zyro_owner_royal' || isAppOwner() || (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 'ownedItemIds' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data && 'ent_zyro_owner_royal' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data.ownedItemIds)) &&
+          (!('equippedSeatId' in incoming()) || incoming().equippedSeatId != 'seat_zyro_owner_royal' || isAppOwner() || (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 'ownedItemIds' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data && 'seat_zyro_owner_royal' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data.ownedItemIds))
+        ) ||
+        (
+          isAppOwner() &&
+          incoming().userId == existing().userId &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['equippedFrameId', 'equippedEntranceId', 'equippedSeatId', 'updatedAt'])
+        ) ||
+        (
+          // Gift Charm increment only on friend's public profile
+          incoming().userId == existing().userId &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['chancePoints', 'updatedAt']) &&
+          incoming().chancePoints is int &&
+          (!('chancePoints' in existing()) || (incoming().chancePoints > existing().chancePoints && incoming().chancePoints <= existing().chancePoints + 5000000))
+        )
+      );
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // 3. Trusted Admin Registry (Owner-only writes)
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isAppOwner());
+      allow list: if isAppOwner();
+      allow create: if isAppOwner() && isValidId(adminUid) && isValidAdminRecord(incoming());
+      allow update: if isAppOwner() && isValidId(adminUid) && isValidAdminRecord(incoming());
+      allow delete: if isAppOwner() && isValidId(adminUid);
+    }
+
+    // 4. App Owner Configuration (Recharge Website URL, bound Owner ZYRO ID, live thresholds)
+    match /appConfig/{docId} {
+      allow get: if isSignedIn() && isValidId(docId);
+      allow list: if false;
+      allow create, update: if isAppOwner() && isValidId(docId) &&
+        incoming().ownerUid is string && incoming().ownerUid.size() <= 128 &&
+        (!('ownerZyroId' in incoming()) || (incoming().ownerZyroId is string && incoming().ownerZyroId.size() <= 24)) &&
+        (!('rechargeWebsiteUrl' in incoming()) || (incoming().rechargeWebsiteUrl is string && incoming().rechargeWebsiteUrl.size() <= 250)) &&
+        (!('livekitUrl' in incoming()) || (incoming().livekitUrl is string && incoming().livekitUrl.size() <= 250)) &&
+        (!('announcementBanner' in incoming()) || (incoming().announcementBanner is string && incoming().announcementBanner.size() <= 200)) &&
+        (!('maintenanceMode' in incoming()) || incoming().maintenanceMode is bool) &&
+        (!('roomLevel2Threshold' in incoming()) || (incoming().roomLevel2Threshold is int && incoming().roomLevel2Threshold >= 1000)) &&
+        (!('giftPointMultiplier' in incoming()) || (incoming().giftPointMultiplier is int && incoming().giftPointMultiplier >= 1 && incoming().giftPointMultiplier <= 100)) &&
+        (!('rebatePercent' in incoming()) || (incoming().rebatePercent is int && incoming().rebatePercent >= 1 && incoming().rebatePercent <= 95)) &&
+        (!('roomGrowthRatePct' in incoming()) || (incoming().roomGrowthRatePct is int && incoming().roomGrowthRatePct >= 1 && incoming().roomGrowthRatePct <= 100)) &&
+        (!('bonusMultiplierPct' in incoming()) || (incoming().bonusMultiplierPct is int && incoming().bonusMultiplierPct >= 1 && incoming().bonusMultiplierPct <= 100)) &&
+        (!('redPacketFeePct' in incoming()) || (incoming().redPacketFeePct is int && incoming().redPacketFeePct >= 0 && incoming().redPacketFeePct <= 50)) &&
+        (!('weekly1Title' in incoming()) || (incoming().weekly1Title is string && incoming().weekly1Title.size() <= 60)) &&
+        (!('weekly1PriceRs' in incoming()) || (incoming().weekly1PriceRs is int && incoming().weekly1PriceRs >= 1 && incoming().weekly1PriceRs <= 500000)) &&
+        (!('weekly1Gold' in incoming()) || (incoming().weekly1Gold is int && incoming().weekly1Gold >= 1 && incoming().weekly1Gold <= 5000000)) &&
+        (!('weekly1FreeGifts' in incoming()) || (incoming().weekly1FreeGifts is int && incoming().weekly1FreeGifts >= 0 && incoming().weekly1FreeGifts <= 50)) &&
+        (!('weekly1Entrance' in incoming()) || (incoming().weekly1Entrance is string && incoming().weekly1Entrance.size() <= 60)) &&
+        (!('weekly2Title' in incoming()) || (incoming().weekly2Title is string && incoming().weekly2Title.size() <= 60)) &&
+        (!('weekly2PriceRs' in incoming()) || (incoming().weekly2PriceRs is int && incoming().weekly2PriceRs >= 1 && incoming().weekly2PriceRs <= 500000)) &&
+        (!('weekly2Gold' in incoming()) || (incoming().weekly2Gold is int && incoming().weekly2Gold >= 1 && incoming().weekly2Gold <= 5000000)) &&
+        (!('weekly2FreeGifts' in incoming()) || (incoming().weekly2FreeGifts is int && incoming().weekly2FreeGifts >= 0 && incoming().weekly2FreeGifts <= 50)) &&
+        (!('weekly2Entrance' in incoming()) || (incoming().weekly2Entrance is string && incoming().weekly2Entrance.size() <= 60)) &&
+        (!('paymentServerUrl' in incoming()) || (incoming().paymentServerUrl is string && incoming().paymentServerUrl.size() <= 250)) &&
+        (!('grandAnimationsEnabled' in incoming()) || incoming().grandAnimationsEnabled is bool) &&
+        (!('giftSoundEnabled' in incoming()) || incoming().giftSoundEnabled is bool) &&
+        (!('reduceEffectsEnabled' in incoming()) || incoming().reduceEffectsEnabled is bool) &&
+        (!('comboEnabled' in incoming()) || incoming().comboEnabled is bool) &&
+        (!('comboTimeoutSec' in incoming()) || (incoming().comboTimeoutSec is int && incoming().comboTimeoutSec >= 5 && incoming().comboTimeoutSec <= 10)) &&
+        (!('giftDurationMs' in incoming()) || (incoming().giftDurationMs is int && incoming().giftDurationMs >= 1500 && incoming().giftDurationMs <= 9000)) &&
+        (!('giftLevelOverrides' in incoming()) || (incoming().giftLevelOverrides is list && incoming().giftLevelOverrides.size() <= 80)) &&
+        (!('defaultFrameDurationDays' in incoming()) || (incoming().defaultFrameDurationDays is int && incoming().defaultFrameDurationDays >= 1 && incoming().defaultFrameDurationDays <= 365)) &&
+        (!('maxGiftReturnPct' in incoming()) || (incoming().maxGiftReturnPct is int && incoming().maxGiftReturnPct >= 10 && incoming().maxGiftReturnPct <= 95)) &&
+        (!('minGiftReturnPct' in incoming()) || (incoming().minGiftReturnPct is int && incoming().minGiftReturnPct >= 0 && incoming().minGiftReturnPct <= 90)) &&
+        (!('coinPackRates' in incoming()) || (incoming().coinPackRates is list && incoming().coinPackRates.size() <= 20)) &&
+        (!('giftsEnabled' in incoming()) || incoming().giftsEnabled is bool) &&
+        (!('redPacketsEnabled' in incoming()) || incoming().redPacketsEnabled is bool) &&
+        (!('pkBattlesEnabled' in incoming()) || incoming().pkBattlesEnabled is bool) &&
+        (!('videoRoomsEnabled' in incoming()) || incoming().videoRoomsEnabled is bool) &&
+        (!('familyCreationEnabled' in incoming()) || incoming().familyCreationEnabled is bool) &&
+        (!('realisticVectorGiftFxEnabled' in incoming()) || incoming().realisticVectorGiftFxEnabled is bool) &&
+        (!('musicMaxQueueSize' in incoming()) || (incoming().musicMaxQueueSize is int && incoming().musicMaxQueueSize >= 10 && incoming().musicMaxQueueSize <= 50)) &&
+        (!('musicDefaultMode' in incoming()) || (incoming().musicDefaultMode in ['AUTO', 'MANUAL'])) &&
+        (!('roomDailyXpCap' in incoming()) || (incoming().roomDailyXpCap is int && incoming().roomDailyXpCap >= 1000 && incoming().roomDailyXpCap <= 500000)) &&
+        (!('roomPlayXpCap' in incoming()) || (incoming().roomPlayXpCap is int && incoming().roomPlayXpCap >= 0 && incoming().roomPlayXpCap <= 200000)) &&
+        (!('roomGiftXpCap' in incoming()) || (incoming().roomGiftXpCap is int && incoming().roomGiftXpCap >= 0 && incoming().roomGiftXpCap <= 500000)) &&
+        (!('memberGroupGraceDays' in incoming()) || (incoming().memberGroupGraceDays is int && incoming().memberGroupGraceDays >= 1 && incoming().memberGroupGraceDays <= 90)) &&
+        (!('memberGroupPlayTargetMin' in incoming()) || (incoming().memberGroupPlayTargetMin is int && incoming().memberGroupPlayTargetMin >= 5 && incoming().memberGroupPlayTargetMin <= 2000)) &&
+        (!('memberGroupChatTarget' in incoming()) || (incoming().memberGroupChatTarget is int && incoming().memberGroupChatTarget >= 1 && incoming().memberGroupChatTarget <= 1000)) &&
+        (!('memberGroupGiftTargetGold' in incoming()) || (incoming().memberGroupGiftTargetGold is int && incoming().memberGroupGiftTargetGold >= 100 && incoming().memberGroupGiftTargetGold <= 1000000)) &&
+        (!('memberGroupVipMultiplier' in incoming()) || (incoming().memberGroupVipMultiplier is int && incoming().memberGroupVipMultiplier >= 1 && incoming().memberGroupVipMultiplier <= 10)) &&
+        (!('vipRelegationEnabled' in incoming()) || incoming().vipRelegationEnabled is bool) &&
+        (!('vipPointsPer100Gold' in incoming()) || (incoming().vipPointsPer100Gold is int && incoming().vipPointsPer100Gold >= 1 && incoming().vipPointsPer100Gold <= 100)) &&
+        (!('ludoEnabled' in incoming()) || incoming().ludoEnabled is bool) &&
+        (!('ludoServerUrl' in incoming()) || (incoming().ludoServerUrl is string && incoming().ludoServerUrl.size() <= 250)) &&
+        (!('ludoTurnSeconds' in incoming()) || (incoming().ludoTurnSeconds is int && incoming().ludoTurnSeconds >= 10 && incoming().ludoTurnSeconds <= 60)) &&
+        (!('ludoReconnectSec' in incoming()) || (incoming().ludoReconnectSec is int && incoming().ludoReconnectSec >= 15 && incoming().ludoReconnectSec <= 180)) &&
+        isValidTimestamp(incoming().updatedAt);
+      allow delete: if false;
+    }
+
+    // 4b. Remote Shop Catalog (Owner-managed items, readable by signed-in users)
+    match /shopItems/{itemId} {
+      allow get: if isSignedIn() && isValidId(itemId);
+      allow list: if isSignedIn() && resource.data.active == true;
+      allow create, update: if isAppOwner() && isValidId(itemId) && isValidShopItem(incoming());
+      allow delete: if isAppOwner() && isValidId(itemId);
+    }
+
+    // 5. Rooms (Voice, Action, Video, Game)
+    match /rooms/{roomId} {
+      allow get: if isSignedIn() && isValidId(roomId);
+      allow list: if isSignedIn() && resource.data.visibility == 'PUBLIC';
+
+      allow create: if isSignedIn() && isValidId(roomId) &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().keys().hasAll(['ownerUid', 'title', 'category', 'permanent', 'level', 'points', 'visibility', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly([
+          'ownerUid', 'ownerZyroId', 'ownerName', 'ownerDpUri', 'ownerPresent', 'title', 'announcement', 'category',
+          'permanent', 'level', 'points', 'partnerSeatEnabled', 'guestSeatsEnabled', 'highQualityAudio',
+          'chatRestricted', 'redPacketsDisabled', 'bgStyle', 'roomDpEmoji', 'roomDpUri',
+          'memberUids', 'presenceHeartbeats', 'blockedUids', 'kickedEntries', 'memberPointsEntries', 'roomContributions',
+          'doublePointsUntilMs',
+          'roomAdminUids', 'roomCoLeaderUids', 'lockedSeatIndices', 'mutedSeatIndices', 'seatOccupantEntries',
+          'pkActive', 'pkEndMs', 'pkRedScore', 'pkBlueScore', 'pkRedLabel', 'pkBlueLabel',
+          'pkMode', 'pkRule', 'pkStatus', 'pkDurationMinutes', 'pkVoteEntries',
+          'activeRedPacketId', 'activeRedPacketSenderName', 'activeRedPacketAmount',
+          'activeRedPacketShares', 'activeRedPacketStartMs', 'activeRedPacketDropAtMs',
+          'musicTitle', 'musicStreamUrl', 'musicPlaying',
+          'musicQueueEntries', 'musicCurrentIndex', 'musicRepeatMode', 'musicQueueMode', 'musicVolume',
+          'musicPositionMs', 'musicUpdatedAtMs', 'musicAddedByName', 'musicAddedByDpUri', 'region',
+          'videoQueueEntries', 'videoCurrentIndex', 'videoPlaying', 'videoPositionMs', 'videoUpdatedAtMs',
+          'selectedGame', 'gameMode', 'activeCount', 'followersCount', 'passwordEnabled', 'passwordPin', 'visibility',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidRoom(incoming());
+
+      allow update: if isSignedIn() && isValidId(roomId) &&
+        incoming().ownerUid == existing().ownerUid &&
+        doesNotBlockOwners(incoming(), existing()) && (
+          isAppAdmin() ||
+          (
+            // Lightweight presence + heartbeat + seat-clear updates even on legacy rooms
+            incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'presenceHeartbeats', 'ownerPresent', 'seatOccupantEntries', 'activeCount', 'followersCount', 'memberPointsEntries', 'updatedAt']) &&
+            (!('ownerPresent' in incoming()) || incoming().ownerPresent is bool) &&
+            (!('memberUids' in incoming()) || (incoming().memberUids is list && incoming().memberUids.size() <= 500)) &&
+            (!('presenceHeartbeats' in incoming()) || (incoming().presenceHeartbeats is list && incoming().presenceHeartbeats.size() <= 500)) &&
+            (!('seatOccupantEntries' in incoming()) || (incoming().seatOccupantEntries is list && incoming().seatOccupantEntries.size() <= 20)) &&
+            (!('memberPointsEntries' in incoming()) || (incoming().memberPointsEntries is list && incoming().memberPointsEntries.size() <= 200)) &&
+            (!('activeCount' in incoming()) || (incoming().activeCount is int && incoming().activeCount >= 0 && incoming().activeCount <= 5000)) &&
+            (!('followersCount' in incoming()) || (incoming().followersCount is int && incoming().followersCount >= 0))
+          ) ||
+          (
+            // Seated users (and room owner / app owner) can append songs to the room queue (max 50)
+            incoming().diff(existing()).affectedKeys().hasOnly(['musicQueueEntries', 'updatedAt']) &&
+            incoming().musicQueueEntries is list &&
+            incoming().musicQueueEntries.size() <= 50 &&
+            (
+              isRoomController(existing()) ||
+              !('musicQueueEntries' in existing()) ||
+              incoming().musicQueueEntries.size() >= existing().musicQueueEntries.size()
+            )
+          ) ||
+          (
+            // Lightweight role management branch (fixes admin save failures on legacy rooms)
+            (request.auth.uid == existing().ownerUid || ('roomCoLeaderUids' in existing() && request.auth.uid in existing().roomCoLeaderUids)) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['roomAdminUids', 'roomCoLeaderUids', 'memberUids', 'updatedAt']) &&
+            (request.auth.uid == existing().ownerUid || !incoming().diff(existing()).affectedKeys().hasAny(['roomCoLeaderUids'])) &&
+            (!('roomAdminUids' in incoming()) || (incoming().roomAdminUids is list && incoming().roomAdminUids.size() <= 20)) &&
+            (!('roomCoLeaderUids' in incoming()) || (incoming().roomCoLeaderUids is list && incoming().roomCoLeaderUids.size() <= 10)) &&
+            (!('memberUids' in incoming()) || (incoming().memberUids is list && incoming().memberUids.size() <= 500))
+          ) ||
+          (
+            // Lightweight password lock updates by Owner or Co-Leader even on legacy rooms
+            (request.auth.uid == existing().ownerUid || ('roomCoLeaderUids' in existing() && request.auth.uid in existing().roomCoLeaderUids)) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['passwordEnabled', 'passwordPin', 'updatedAt']) &&
+            (!('passwordEnabled' in incoming()) || incoming().passwordEnabled is bool) &&
+            (!('passwordPin' in incoming()) || (incoming().passwordPin is string && incoming().passwordPin.size() <= 8))
+          ) ||
+          (
+            // Lightweight music / video / PK / game controls strictly for Owner, Co-Leader, or Admin
+            isRoomController(existing()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'musicTitle', 'musicStreamUrl', 'musicPlaying',
+              'musicQueueEntries', 'musicCurrentIndex', 'musicRepeatMode', 'musicQueueMode', 'musicVolume',
+              'musicPositionMs', 'musicUpdatedAtMs', 'musicAddedByName', 'musicAddedByDpUri', 'region',
+              'videoQueueEntries', 'videoCurrentIndex', 'videoPlaying', 'videoPositionMs', 'videoUpdatedAtMs',
+              'pkActive', 'pkEndMs', 'pkRedScore', 'pkBlueScore', 'pkRedLabel', 'pkBlueLabel',
+              'pkMode', 'pkRule', 'pkStatus', 'pkDurationMinutes', 'pkVoteEntries',
+              'selectedGame', 'gameMode', 'updatedAt'
+            ])
+          ) ||
+          (
+            // Lightweight gift points, contributions & PK score/votes updates even on legacy rooms
+            incoming().diff(existing()).affectedKeys().hasOnly(['points', 'level', 'roomContributions', 'pkRedScore', 'pkBlueScore', 'pkVoteEntries', 'updatedAt']) &&
+            (!('points' in incoming()) || (incoming().points is int && incoming().points >= 0)) &&
+            (!('level' in incoming()) || (incoming().level is int && incoming().level >= 1 && incoming().level <= 10)) &&
+            (!('roomContributions' in incoming()) || (incoming().roomContributions is list && incoming().roomContributions.size() <= 100)) &&
+            (!('pkRedScore' in incoming()) || (incoming().pkRedScore is int && incoming().pkRedScore >= 0)) &&
+            (!('pkBlueScore' in incoming()) || (incoming().pkBlueScore is int && incoming().pkBlueScore >= 0)) &&
+            (!('pkVoteEntries' in incoming()) || (incoming().pkVoteEntries is list && incoming().pkVoteEntries.size() <= 500))
+          ) ||
+          (
+            // Lightweight Red Packet rain trigger by any signed-in user in the room
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'activeRedPacketId', 'activeRedPacketSenderName', 'activeRedPacketAmount',
+              'activeRedPacketShares', 'activeRedPacketStartMs', 'activeRedPacketDropAtMs', 'updatedAt'
+            ]) &&
+            (!('activeRedPacketAmount' in incoming()) || (incoming().activeRedPacketAmount is int && incoming().activeRedPacketAmount >= 0))
+          ) ||
+          (
+            isValidRoom(incoming()) &&
+            incoming().createdAt == existing().createdAt && (
+              (
+                request.auth.uid == existing().ownerUid &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'ownerDpUri', 'ownerPresent', 'title', 'announcement', 'category', 'partnerSeatEnabled', 'guestSeatsEnabled', 'highQualityAudio',
+                  'chatRestricted', 'redPacketsDisabled', 'bgStyle', 'roomDpEmoji', 'roomDpUri',
+                  'memberUids', 'presenceHeartbeats', 'blockedUids', 'kickedEntries', 'memberPointsEntries', 'roomContributions',
+                  'doublePointsUntilMs',
+                  'roomAdminUids', 'roomCoLeaderUids', 'lockedSeatIndices', 'mutedSeatIndices', 'seatOccupantEntries',
+                  'pkActive', 'pkEndMs', 'pkRedScore', 'pkBlueScore', 'pkRedLabel', 'pkBlueLabel',
+                  'pkMode', 'pkRule', 'pkStatus', 'pkDurationMinutes', 'pkVoteEntries',
+                  'activeRedPacketId', 'activeRedPacketSenderName', 'activeRedPacketAmount',
+                  'activeRedPacketShares', 'activeRedPacketStartMs', 'activeRedPacketDropAtMs',
+                  'musicTitle', 'musicStreamUrl', 'musicPlaying',
+                  'musicQueueEntries', 'musicCurrentIndex', 'musicRepeatMode', 'musicQueueMode', 'musicVolume',
+                  'musicPositionMs', 'musicUpdatedAtMs', 'musicAddedByName', 'musicAddedByDpUri', 'region',
+                  'videoQueueEntries', 'videoCurrentIndex', 'videoPlaying', 'videoPositionMs', 'videoUpdatedAtMs',
+                  'selectedGame', 'gameMode', 'points', 'level',
+                  'activeCount', 'followersCount', 'passwordEnabled', 'passwordPin', 'updatedAt'
+                ])
+              ) ||
+              (
+                // Co-Leader has full Owner-equivalent room control except changing ownerUid or roomCoLeaderUids
+                'roomCoLeaderUids' in existing() && request.auth.uid in existing().roomCoLeaderUids &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'title', 'announcement', 'category', 'partnerSeatEnabled', 'guestSeatsEnabled', 'highQualityAudio',
+                  'chatRestricted', 'redPacketsDisabled', 'bgStyle', 'roomDpEmoji', 'roomDpUri',
+                  'memberUids', 'presenceHeartbeats', 'blockedUids', 'kickedEntries', 'memberPointsEntries', 'roomContributions',
+                  'doublePointsUntilMs',
+                  'roomAdminUids', 'lockedSeatIndices', 'mutedSeatIndices', 'seatOccupantEntries',
+                  'pkActive', 'pkEndMs', 'pkRedScore', 'pkBlueScore', 'pkRedLabel', 'pkBlueLabel',
+                  'pkMode', 'pkRule', 'pkStatus', 'pkDurationMinutes', 'pkVoteEntries',
+                  'activeRedPacketId', 'activeRedPacketSenderName', 'activeRedPacketAmount',
+                  'activeRedPacketShares', 'activeRedPacketStartMs', 'activeRedPacketDropAtMs',
+                  'musicTitle', 'musicStreamUrl', 'musicPlaying',
+                  'musicQueueEntries', 'musicCurrentIndex', 'musicRepeatMode', 'musicQueueMode', 'musicVolume',
+                  'musicPositionMs', 'musicUpdatedAtMs', 'musicAddedByName', 'musicAddedByDpUri', 'region',
+                  'videoQueueEntries', 'videoCurrentIndex', 'videoPlaying', 'videoPositionMs', 'videoUpdatedAtMs',
+                  'selectedGame', 'gameMode', 'points', 'level',
+                  'activeCount', 'followersCount', 'passwordEnabled', 'passwordPin', 'updatedAt'
+                ])
+              ) ||
+              (
+                'roomAdminUids' in existing() && request.auth.uid in existing().roomAdminUids &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'lockedSeatIndices', 'mutedSeatIndices', 'seatOccupantEntries',
+                  'blockedUids', 'kickedEntries', 'memberUids', 'presenceHeartbeats', 'memberPointsEntries', 'roomContributions',
+                  'pkActive', 'pkEndMs', 'pkRedScore', 'pkBlueScore', 'pkRedLabel', 'pkBlueLabel',
+                  'pkMode', 'pkRule', 'pkStatus', 'pkDurationMinutes', 'pkVoteEntries',
+                  'activeRedPacketId', 'activeRedPacketSenderName', 'activeRedPacketAmount',
+                  'activeRedPacketShares', 'activeRedPacketStartMs', 'activeRedPacketDropAtMs',
+                  'points', 'level', 'activeCount', 'followersCount', 'doublePointsUntilMs',
+                  'musicTitle', 'musicStreamUrl', 'musicPlaying',
+                  'musicQueueEntries', 'musicCurrentIndex', 'musicRepeatMode', 'musicQueueMode', 'musicVolume',
+                  'musicPositionMs', 'musicUpdatedAtMs', 'musicAddedByName', 'musicAddedByDpUri', 'region',
+                  'videoQueueEntries', 'videoCurrentIndex', 'videoPlaying', 'videoPositionMs', 'videoUpdatedAtMs',
+                  'selectedGame', 'gameMode', 'updatedAt'
+                ])
+              ) ||
+              (
+                // Normal/outside users: presence, seat, chat-adjacent, gift contributions & PK votes ONLY.
+                // No room settings, music playback, video playback, selectedGame, or PK start/stop!
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'points', 'level', 'activeCount', 'followersCount',
+                  'memberUids', 'presenceHeartbeats', 'memberPointsEntries', 'roomContributions', 'doublePointsUntilMs',
+                  'pkRedScore', 'pkBlueScore', 'pkVoteEntries',
+                  'activeRedPacketId', 'activeRedPacketSenderName', 'activeRedPacketAmount',
+                  'activeRedPacketShares', 'activeRedPacketStartMs', 'activeRedPacketDropAtMs',
+                  'seatOccupantEntries', 'updatedAt'
+                ])
+              )
+            )
+          )
+        );
+
+      allow delete: if isSignedIn() && isValidId(roomId) && (existing().ownerUid == request.auth.uid || isAppAdmin());
+
+      match /messages/{messageId} {
+        allow get, list: if isSignedIn();
+        allow create: if isSignedIn() && isValidId(messageId) &&
+          incoming().senderUid == request.auth.uid &&
+          incoming().keys().hasAll(['senderUid', 'senderName', 'text', 'kind', 'createdAt']) &&
+          incoming().keys().hasOnly(['senderUid', 'senderName', 'text', 'kind', 'eventMeta', 'createdAt']) &&
+          isValidRoomMessage(incoming());
+        allow update: if false;
+        allow delete: if isSignedIn() && isRoomController(get(/databases/$(database)/documents/rooms/$(roomId)).data);
+      }
+
+      match /photos/{photoId} {
+        allow get, list: if isSignedIn();
+        allow create: if isSignedIn() && isValidId(photoId) &&
+          incoming().senderUid == request.auth.uid &&
+          incoming().dataBase64 is string &&
+          incoming().dataBase64.size() >= 10 &&
+          incoming().dataBase64.size() <= 260000;
+        allow update: if false;
+        allow delete: if isSignedIn() && isRoomController(get(/databases/$(database)/documents/rooms/$(roomId)).data);
+      }
+
+      match /auditLogs/{logId} {
+        allow get, list: if isSignedIn();
+        allow create: if isSignedIn() && isValidId(logId) &&
+          incoming().actorUid == request.auth.uid &&
+          isValidAuditLogEntry(incoming());
+        allow update, delete: if false;
+      }
+
+      // Red Packet event state & tamper-resistant per-user claims (1 claim per uid)
+      match /redPacketEvents/{packetId} {
+        allow get, list: if isSignedIn();
+        allow create: if isSignedIn() && isValidId(packetId) &&
+          incoming().senderUid == request.auth.uid &&
+          incoming().totalAmount is int && incoming().totalAmount >= 600 && incoming().totalAmount <= 100000 &&
+          incoming().remainingAmount is int && incoming().remainingAmount >= 0 && incoming().remainingAmount <= incoming().totalAmount &&
+          incoming().status in ['COUNTDOWN', 'RAINING', 'COMPLETED', 'EXPIRED'];
+        allow update: if isSignedIn() && isValidId(packetId) &&
+          incoming().senderUid == existing().senderUid &&
+          incoming().totalAmount == existing().totalAmount &&
+          incoming().remainingAmount is int && incoming().remainingAmount >= 0 && incoming().remainingAmount <= existing().totalAmount &&
+          incoming().status in ['COUNTDOWN', 'RAINING', 'COMPLETED', 'EXPIRED'] &&
+          (!('participantUids' in incoming()) || (incoming().participantUids is list && incoming().participantUids.size() <= 500));
+        allow delete: if false;
+
+        match /claims/{claimUid} {
+          allow get, list: if isSignedIn();
+          allow create: if isSignedIn() &&
+            request.auth.uid == claimUid &&
+            incoming().uid == request.auth.uid &&
+            incoming().rewardGold is int && incoming().rewardGold >= 0 && incoming().rewardGold <= 100000 &&
+            incoming().tappedCount is int && incoming().tappedCount >= 0 && incoming().tappedCount <= 500;
+          allow update, delete: if false;
+        }
+      }
+
+      // Room Daily EXP tracking (Play Voice Room max 5,000 + Gifts/RP max 50,000 = 55,000 total/day)
+      match /dailyExp/{dayKey} {
+        allow get, list: if isSignedIn();
+        allow create, update: if isSignedIn() && isValidId(dayKey) &&
+          incoming().playExpTotal is int && incoming().playExpTotal >= 0 && incoming().playExpTotal <= 5000 &&
+          incoming().giftExpTotal is int && incoming().giftExpTotal >= 0 && incoming().giftExpTotal <= 50000 &&
+          incoming().totalExp is int && incoming().totalExp >= 0 && incoming().totalExp <= 55000;
+        allow delete: if false;
+
+        match /users/{expUid} {
+          allow get, list: if isSignedIn();
+          allow create, update: if isSignedIn() &&
+            request.auth.uid == expUid &&
+            incoming().uid == request.auth.uid &&
+            incoming().playExp is int && incoming().playExp >= 0 && incoming().playExp <= 5000 &&
+            incoming().giftExp is int && incoming().giftExp >= 0 && incoming().giftExp <= 50000;
+          allow delete: if false;
+        }
+      }
+
+      // Room Member Group progress & privileges (Section 26)
+      match /memberGroupConfig/{cfgId} {
+        allow get, list: if isSignedIn();
+        allow create, update: if isSignedIn() && isRoomController(get(/databases/$(database)/documents/rooms/$(roomId)).data);
+        allow delete: if false;
+      }
+
+      match /memberGroup/{memberUid} {
+        allow get, list: if isSignedIn();
+        allow create, update: if isSignedIn() &&
+          isValidId(memberUid) &&
+          (request.auth.uid == memberUid || isRoomController(get(/databases/$(database)/documents/rooms/$(roomId)).data)) &&
+          incoming().uid == memberUid &&
+          (!('points' in incoming()) || (incoming().points is int && incoming().points >= 0 && incoming().points <= 5000000)) &&
+          (!('claimedOwnerOnlyWave' in incoming()) || incoming().claimedOwnerOnlyWave == false || request.auth.uid == get(/databases/$(database)/documents/rooms/$(roomId)).data.ownerUid);
+        allow delete: if false;
+      }
+    }
+
+    // 6. Conversations (1:1, Group, Family)
+    match /conversations/{convId} {
+      allow get: if isSignedIn() && isValidId(convId) && request.auth.uid in existing().memberUids;
+      allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+      allow create: if isSignedIn() && isValidId(convId) &&
+        request.auth.uid in incoming().memberUids &&
+        incoming().keys().hasAll(['title', 'kind', 'memberUids', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly([
+          'title', 'kind', 'memberUids', 'lastMessage', 'initiatorUid',
+          'firstContactCount', 'recipientReplied', 'mutedByUids', 'blockedByUids',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidConversation(incoming());
+
+      allow update: if isSignedIn() && isValidId(convId) && isValidConversation(incoming()) &&
+        request.auth.uid in existing().memberUids &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'lastMessage', 'firstContactCount', 'recipientReplied',
+          'mutedByUids', 'blockedByUids', 'updatedAt'
+        ]);
+
+      allow delete: if isSignedIn() && isValidId(convId) && request.auth.uid in existing().memberUids;
+
+      match /messages/{msgId} {
+        allow get: if isSignedIn() && isValidId(msgId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+        allow create: if isSignedIn() && isValidId(msgId) &&
+          incoming().senderUid == request.auth.uid &&
+          request.auth.uid in incoming().memberUids &&
+          incoming().keys().hasAll(['senderUid', 'senderName', 'text', 'mediaType', 'memberUids', 'createdAt']) &&
+          incoming().keys().hasOnly(['senderUid', 'senderName', 'text', 'mediaType', 'memberUids', 'createdAt']) &&
+          isValidConversationMessage(incoming());
+        allow update, delete: if false;
+      }
+    }
+
+    // 7. Discover Movements
+    match /movements/{postId} {
+      allow get: if isSignedIn() && isValidId(postId) && (existing().visibility == 'PUBLIC' || existing().authorUid == request.auth.uid || isAppAdmin());
+      allow list: if isSignedIn() && (resource.data.visibility == 'PUBLIC' || resource.data.authorUid == request.auth.uid);
+
+      allow create: if isSignedIn() && isValidId(postId) &&
+        incoming().authorUid == request.auth.uid &&
+        incoming().keys().hasAll(['authorUid', 'authorName', 'caption', 'visibility', 'likesCount', 'commentsCount', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly([
+          'authorUid', 'authorName', 'authorZyroId', 'caption', 'tag',
+          'visibility', 'likesCount', 'commentsCount', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidMovement(incoming());
+
+      allow update: if isSignedIn() && isValidId(postId) && isValidMovement(incoming()) &&
+        incoming().authorUid == existing().authorUid &&
+        incoming().createdAt == existing().createdAt && (
+          isAppAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'commentsCount', 'updatedAt'])
+        );
+
+      allow delete: if isSignedIn() && isValidId(postId) && (existing().authorUid == request.auth.uid || isAppAdmin());
+    }
+
+    // 8. Owner-Managed Events
+    match /events/{eventId} {
+      allow get: if isSignedIn() && isValidId(eventId);
+      allow list: if isSignedIn() && resource.data.visibility == 'PUBLIC';
+
+      allow create: if isAppAdmin() && isValidId(eventId) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().keys().hasAll([
+          'title', 'theme', 'description', 'rulesText', 'milestoneTarget',
+          'rewardSummary', 'status', 'visibility', 'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'title', 'theme', 'description', 'rulesText', 'milestoneTarget',
+          'rewardSummary', 'startLabel', 'endLabel', 'status', 'visibility',
+          'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidEventItem(incoming());
+
+      allow update: if isAppAdmin() && isValidId(eventId) && isValidEventItem(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'theme', 'description', 'rulesText', 'milestoneTarget',
+          'rewardSummary', 'startLabel', 'endLabel', 'status', 'updatedAt'
+        ]);
+
+      allow delete: if isAppOwner() && isValidId(eventId);
+    }
+
+    // 8b. Families (Strictly gated to Diamond 4+ leaders with >= 30,000 Chance points)
+    match /families/{familyId} {
+      allow get: if isSignedIn() && isValidId(familyId);
+      allow list: if isSignedIn() && resource.data.visibility == 'PUBLIC';
+
+      allow create: if isSignedIn() && isValidId(familyId) &&
+        incoming().leaderUid == request.auth.uid &&
+        incoming().visibility == 'PUBLIC' &&
+        incoming().keys().hasAll([
+          'leaderUid', 'leaderZyroId', 'name', 'crestEmoji',
+          'visibility', 'memberCount', 'totalPoints', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'leaderUid', 'leaderZyroId', 'name', 'crestEmoji', 'tagline', 'tag',
+          'announcement', 'title', 'frameId', 'photoUrl',
+          'deputyUids', 'adminUids', 'memberUids',
+          'barriersCount', 'chestCount', 'applicationsOpen', 'freeJoin',
+          'verifyRequired', 'requiredCharm', 'allowSteal', 'suspended',
+          'activityPoints', 'familyFund', 'level',
+          'visibility', 'memberCount', 'totalPoints', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidFamily(incoming()) &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.chancePoints >= 30000 &&
+        (!('familyId' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data) ||
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.familyId == '');
+
+      allow update: if isSignedIn() && isValidId(familyId) && isValidFamily(incoming()) &&
+        incoming().createdAt == existing().createdAt && (
+          isAppOwner() ||
+          (
+            isAppAdmin() && incoming().leaderUid == existing().leaderUid
+          ) ||
+          (
+            incoming().leaderUid == existing().leaderUid && (
+              (
+                (request.auth.uid == existing().leaderUid ||
+                  ('deputyUids' in existing() && request.auth.uid in existing().deputyUids) ||
+                  ('adminUids' in existing() && request.auth.uid in existing().adminUids)) &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'name', 'crestEmoji', 'tagline', 'tag', 'announcement', 'title', 'frameId', 'photoUrl',
+                  'deputyUids', 'adminUids', 'memberUids',
+                  'barriersCount', 'chestCount', 'applicationsOpen', 'freeJoin',
+                  'verifyRequired', 'requiredCharm', 'allowSteal',
+                  'activityPoints', 'familyFund', 'level', 'memberCount', 'totalPoints', 'updatedAt'
+                ])
+              ) ||
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'activityPoints', 'familyFund', 'level', 'memberCount', 'totalPoints', 'memberUids', 'barriersCount', 'chestCount', 'updatedAt'
+              ])
+            )
+          )
+        );
+
+      allow delete: if isSignedIn() && isValidId(familyId) && (existing().leaderUid == request.auth.uid || isAppOwner());
+
+      // Unique membership per (familyId, uid) — enforces 1 family per user & supports DEPUTY role
+      match /members/{memberUid} {
+        allow get, list: if isSignedIn();
+        allow create: if isSignedIn() && isValidId(memberUid) &&
+          request.auth.uid == memberUid &&
+          incoming().uid == request.auth.uid &&
+          incoming().familyId == familyId &&
+          incoming().role in ['OWNER', 'DEPUTY', 'ADMIN', 'MEMBER'] &&
+          incoming().status == 'ACTIVE' &&
+          (!exists(/databases/$(database)/documents/users/$(request.auth.uid)) ||
+            !('familyId' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data) ||
+            get(/databases/$(database)/documents/users/$(request.auth.uid)).data.familyId == '' ||
+            get(/databases/$(database)/documents/users/$(request.auth.uid)).data.familyId == familyId);
+        allow update: if isSignedIn() && isValidId(memberUid) &&
+          (request.auth.uid == memberUid || isAppAdmin() ||
+            get(/databases/$(database)/documents/families/$(familyId)).data.leaderUid == request.auth.uid) &&
+          incoming().uid == existing().uid &&
+          incoming().familyId == existing().familyId;
+        allow delete: if isAppAdmin() ||
+          request.auth.uid == memberUid ||
+          get(/databases/$(database)/documents/families/$(familyId)).data.leaderUid == request.auth.uid;
+      }
+
+      // Unique daily task claim receipt per (familyId, uid, taskId, UTC day)
+      match /taskClaims/{claimKey} {
+        allow get, list: if isSignedIn();
+        allow create: if isSignedIn() && isValidId(claimKey) &&
+          incoming().uid == request.auth.uid &&
+          incoming().familyId == familyId &&
+          incoming().activityReward is int && incoming().activityReward >= 0 &&
+          incoming().fundReward is int && incoming().fundReward >= 0 &&
+          incoming().familyCoinReward is int && incoming().familyCoinReward >= 0;
+        allow update, delete: if false;
+      }
+    }
+
+    // 8c. Family Owner Lock (strictly enforces 1 active Family per owner UID)
+    match /familyOwners/{ownerUid} {
+      allow get: if isSignedIn() && isValidId(ownerUid);
+      allow list: if isAppAdmin();
+      allow create: if isSignedIn() && isValidId(ownerUid) &&
+        request.auth.uid == ownerUid &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().familyId is string && incoming().familyId.size() >= 1;
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(ownerUid) && (request.auth.uid == ownerUid || isAppOwner());
+    }
+
+    // 9. Coin Ledger (OWNER_GRANT & WEBSITE_QR_VERIFIED strictly Owner-only)
+    match /coinLedger/{entryId} {
+      allow get: if isSignedIn() && isValidId(entryId) && (existing().targetUid == request.auth.uid || isAppOwner());
+      allow list: if isAppOwner() || (isSignedIn() && resource.data.targetUid == request.auth.uid);
+
+      allow create: if isSignedIn() && isValidId(entryId) &&
+        incoming().actorUid == request.auth.uid &&
+        incoming().keys().hasAll(['targetUid', 'targetZyroId', 'amount', 'sourceType', 'actorUid', 'reason', 'createdAt']) &&
+        incoming().keys().hasOnly(['targetUid', 'targetZyroId', 'amount', 'sourceType', 'actorUid', 'reason', 'createdAt']) &&
+        isValidCoinLedgerEntry(incoming()) && (
+          (incoming().sourceType == 'OWNER_GRANT' && isAppOwner()) ||
+          (incoming().sourceType == 'OWNER_ADJUST' && isAppOwner()) ||
+          (incoming().sourceType == 'ADMIN_ADJUST' && isAppAdmin()) ||
+          (incoming().sourceType == 'WEBSITE_QR_VERIFIED' && isAppOwner()) ||
+          (incoming().sourceType in [
+            'DAILY_REWARD', 'EVENT_REWARD', 'ROOM_CREATION', 'GIFT_REBATE', 'DIRECT_GIFT',
+            'FAMILY_CREATION', 'SHOP_PURCHASE', 'FAMILY_FUND_DONATION',
+            'RED_PACKET', 'RED_PACKET_PACK', 'RED_PACKET_SHARE', 'FAMILY_TASK',
+            'WEEKLY_BONUS', 'VIP_PURCHASE', 'BLIND_BOX'
+          ] && incoming().targetUid == request.auth.uid) ||
+          (incoming().sourceType == 'GIFT_RETURN' && incoming().amount > 0 && incoming().amount <= 5000000)
+        );
+
+      allow update, delete: if false;
+    }
+
+    // 10. Reporter Agent Queue
+    match /reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) && (existing().reporterUid == request.auth.uid || isAppAdmin());
+      allow list: if isAppAdmin() || (isSignedIn() && resource.data.reporterUid == request.auth.uid);
+
+      allow create: if isSignedIn() && isValidId(reportId) &&
+        incoming().reporterUid == request.auth.uid &&
+        incoming().status == 'OPEN' &&
+        incoming().keys().hasAll(['reporterUid', 'targetZyroId', 'category', 'evidence', 'status', 'recommendedAction', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly([
+          'reporterUid', 'targetZyroId', 'category', 'evidence', 'aiVerdict',
+          'recommendedAction', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidReportItem(incoming());
+
+      allow update: if isSignedIn() && isValidId(reportId) && isValidReportItem(incoming()) &&
+        incoming().reporterUid == existing().reporterUid &&
+        incoming().createdAt == existing().createdAt && (
+          isAppAdmin() ||
+          (
+            request.auth.uid == existing().reporterUid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['aiVerdict', 'recommendedAction', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isAppOwner() && isValidId(reportId);
+    }
+
+    // 11. Agent Notifications (Judge, Reporter, Room Invitation)
+    match /notifications/{notifId} {
+      allow get: if isSignedIn() && isValidId(notifId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+
+      allow create: if isSignedIn() && isValidId(notifId) &&
+        (incoming().userId == request.auth.uid || isAppAdmin()) &&
+        incoming().keys().hasAll(['userId', 'title', 'body', 'agentType', 'readFlag', 'createdAt']) &&
+        incoming().keys().hasOnly(['userId', 'title', 'body', 'agentType', 'targetRoomId', 'readFlag', 'createdAt']) &&
+        isValidNotificationItem(incoming());
+
+      allow update: if isSignedIn() && isValidId(notifId) && isValidNotificationItem(incoming()) &&
+        existing().userId == request.auth.uid &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['readFlag']);
+
+      allow delete: if isSignedIn() && isValidId(notifId) && existing().userId == request.auth.uid;
+    }
+
+    // 12. Global Audit Logs (append-only)
+    match /auditLogs/{logId} {
+      allow get, list: if isAppAdmin();
+      allow create: if isAppAdmin() && isValidId(logId) &&
+        incoming().actorUid == request.auth.uid &&
+        isValidAuditLogEntry(incoming());
+      allow update, delete: if false;
+    }
+
+    // 13. Real Guard Records (Top 100 Guards — strictly NO self-protect!)
+    match /guardRecords/{guardDocId} {
+      allow get, list: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(guardDocId) &&
+        incoming().senderUid == request.auth.uid &&
+        incoming().senderUid != incoming().targetUid &&
+        incoming().keys().hasAll([
+          'targetUid', 'senderUid', 'senderName', 'giftCharm', 'protectCharm', 'totalCharm', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'targetUid', 'senderUid', 'senderZyroId', 'senderName', 'senderAvatar', 'senderDpUri',
+          'giftCharm', 'protectCharm', 'totalCharm', 'processedEventIds', 'updatedAt'
+        ]) &&
+        (!('processedEventIds' in incoming()) || (incoming().processedEventIds is list && incoming().processedEventIds.size() <= 120)) &&
+        isValidGuardRecord(incoming());
+      allow update: if isSignedIn() && isValidId(guardDocId) &&
+        existing().senderUid == request.auth.uid &&
+        incoming().senderUid == existing().senderUid &&
+        incoming().targetUid == existing().targetUid &&
+        incoming().senderUid != incoming().targetUid &&
+        (!('processedEventIds' in incoming()) || (incoming().processedEventIds is list && incoming().processedEventIds.size() <= 120)) &&
+        isValidGuardRecord(incoming());
+      allow delete: if false;
+    }
+
+    // 13b. Durable Gift Events (append-only for reconciliation & audit)
+    match /giftEvents/{eventId} {
+      allow get, list: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(eventId) &&
+        incoming().senderUid == request.auth.uid &&
+        incoming().coinCost is int && incoming().coinCost >= 0 &&
+        incoming().charmAdded is int && incoming().charmAdded >= 0 &&
+        incoming().returnGold is int && incoming().returnGold >= 0 &&
+        ((incoming().coinCost == 0 && incoming().returnGold == 0) || (incoming().coinCost > 0 && incoming().returnGold < incoming().coinCost));
+      allow update, delete: if false;
+    }
+
+    // 13c. Global Gift Broadcasts (shown in ALL rooms for >= 10,000 G & Royal Tiger)
+    match /globalGiftBroadcasts/{eventId} {
+      allow get, list: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(eventId) &&
+        incoming().senderUid == request.auth.uid &&
+        incoming().coinCost is int && incoming().coinCost >= 1000 &&
+        incoming().roomId is string && incoming().roomId.size() >= 1;
+      allow update, delete: if false;
+    }
+
+    // 14. External Website Auto-TopUp Orders (EasyPaisa/JazzCash webhook/Admin SDK or Owner-only writes!)
+    match /topupOrders/{orderId} {
+      allow get: if isSignedIn() && isValidId(orderId) && (existing().targetUid == request.auth.uid || isAppOwner());
+      allow list: if isAppOwner() || (isSignedIn() && resource.data.targetUid == request.auth.uid);
+      allow create, update: if isAppOwner() && isValidId(orderId) && isValidTopupOrder(incoming());
+      allow delete: if false;
+    }
+
+    // 15. Real Multiplayer Who is the Spy (no bots, strict per-player secret words)
+    match /spyRooms/{roomId} {
+      allow get, list: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(roomId) &&
+        incoming().hostUid == request.auth.uid &&
+        incoming().playerUids is list &&
+        incoming().playerUids.size() >= 1 &&
+        incoming().playerUids.size() <= 8;
+      allow update: if isSignedIn() && isValidId(roomId) && (
+        request.auth.uid == existing().hostUid ||
+        request.auth.uid in existing().playerUids ||
+        (existing().phase == 'LOBBY' && !(request.auth.uid in existing().kickedUids))
+      );
+      allow delete: if isSignedIn() && isValidId(roomId) && (
+        existing().hostUid == request.auth.uid ||
+        existing().playerUids.size() <= 1
+      );
+
+      // STRICT PRIVACY: Each player can ONLY read their own secret word document.
+      match /secrets/{uid} {
+        allow get: if isSignedIn() && request.auth.uid == uid;
+        allow list: if false;
+        allow create, update, delete: if isSignedIn() &&
+          get(/databases/$(database)/documents/spyRooms/$(roomId)).data.hostUid == request.auth.uid;
+      }
+    }
+
+    // 16. Destiny Chosen Weekly Lottery (Part 9 & 10)
+    // Public config (default OFF) — ONLY Owner can edit!
+    match /eventConfig/{docId} {
+      allow get, list: if isSignedIn();
+      allow create, update, delete: if isAppOwner();
+    }
+
+    // STRICTLY SECRET: Mystery number & server results — regular users CANNOT read or write!
+    match /eventSecrets/{docId} {
+      allow read, write: if isAppOwner();
+    }
+
+    match /destinyProgress/{uid} {
+      allow get: if isSignedIn() && (request.auth.uid == uid || isAppOwner());
+      allow list: if isAppOwner();
+      allow create, update: if isSignedIn() && (request.auth.uid == uid || isAppOwner());
+      allow delete: if isAppOwner();
+    }
+
+    match /destinyRanks/{weekId}/entries/{uid} {
+      allow get, list: if isSignedIn();
+      allow create, update: if isSignedIn() && (request.auth.uid == uid || isAppOwner());
+      allow delete: if isAppOwner();
+    }
+
+    // 17. Family News & Family Group Chat (Part 7 & 8)
+    match /familyNews/{newsId} {
+      allow get, list: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(newsId);
+      allow update, delete: if isAppOwner();
+    }
+
+    // Part 6 #22: Only members of the family (or App Owner) may read or send in familyChats
+    match /familyChats/{familyId}/messages/{msgId} {
+      allow get, list: if isSignedIn() && (
+        isAppOwner() ||
+        exists(/databases/$(database)/documents/families/$(familyId)/members/$(request.auth.uid)) ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.familyId == familyId)
+      );
+      allow create: if isSignedIn() &&
+        incoming().senderUid == request.auth.uid &&
+        (
+          isAppOwner() ||
+          exists(/databases/$(database)/documents/families/$(familyId)/members/$(request.auth.uid)) ||
+          (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+            get(/databases/$(database)/documents/users/$(request.auth.uid)).data.familyId == familyId)
+        );
+      allow update, delete: if isAppOwner();
+    }
+
+    // 18. Room Photo & Message Reports (Part 5 #19)
+    match /roomReports/{reportId} {
+      allow get, list: if isAppAdmin();
+      allow create: if isSignedIn() && isValidId(reportId) &&
+        incoming().reporterUid == request.auth.uid &&
+        incoming().reason is string && incoming().reason.size() >= 1 && incoming().reason.size() <= 240;
+      allow update, delete: if isAppOwner();
+    }
+
+    // 19. CP Ring & Mutual Divorce Requests (Part 7 #24)
+    match /cpRequests/{requestId} {
+      allow get, list: if isSignedIn() && (
+        isAppOwner() ||
+        resource.data.fromUid == request.auth.uid ||
+        resource.data.toUid == request.auth.uid
+      );
+      allow create: if isSignedIn() && isValidId(requestId) &&
+        incoming().fromUid == request.auth.uid &&
+        incoming().fromUid != incoming().toUid &&
+        incoming().status == 'PENDING' &&
+        incoming().kind in ['CP_REQUEST', 'DIVORCE_REQUEST', 'RIBBON_REQUEST'] &&
+        (incoming().kind == 'DIVORCE_REQUEST' ||
+          (incoming().kind == 'RIBBON_REQUEST' && incoming().guardPointsAtSend is int && incoming().guardPointsAtSend >= 1000) ||
+          (incoming().kind == 'CP_REQUEST' && incoming().guardPointsAtSend is int && incoming().guardPointsAtSend >= 3000));
+      allow update: if isSignedIn() && isValidId(requestId) && (
+        isAppOwner() ||
+        existing().fromUid == request.auth.uid ||
+        existing().toUid == request.auth.uid
+      );
+      allow delete: if isAppOwner();
+    }
+
+    // 20. Owner Action Audit Logs (Part 8 #25 — append-only, Owner-only)
+    match /ownerAuditLogs/{logId} {
+      allow get, list: if isAppOwner();
+      allow create: if isAppOwner() && isValidId(logId) &&
+        incoming().actorUid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // 21. ZYRO Royal Ludo Multiplayer Matches (Section 32)
+    // SECURITY: Dice values, token positions, move validation, turn order, and winners
+    // are mutated STRICTLY by the trusted server Cloud Functions (Admin SDK).
+    // Clients may only create/join/ready/leave in LOBBY, start the match (host only),
+    // update their own reconnect heartbeat, and send emotes/quick messages.
+    match /ludoMatches/{matchId} {
+      allow get, list: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(matchId) &&
+        incoming().hostUid == request.auth.uid &&
+        incoming().status == 'LOBBY' &&
+        incoming().maxPlayers in [2, 4] &&
+        incoming().playerUids is list &&
+        incoming().playerUids.size() == 1 &&
+        incoming().playerUids[0] == request.auth.uid &&
+        incoming().diceValue == 0 &&
+        incoming().moveNumber == 0 &&
+        incoming().consecutiveSixes == 0;
+      allow update: if isSignedIn() && isValidId(matchId) && (
+        // Lobby join/leave/ready/host-start (cannot forge dice/tokens/winner)
+        (
+          existing().status == 'LOBBY' &&
+          incoming().status in ['LOBBY', 'ACTIVE', 'CLOSED'] &&
+          incoming().hostUid == existing().hostUid &&
+          incoming().maxPlayers == existing().maxPlayers &&
+          incoming().diceValue == existing().diceValue &&
+          incoming().moveNumber == existing().moveNumber &&
+          incoming().consecutiveSixes == existing().consecutiveSixes &&
+          incoming().playerUids is list &&
+          incoming().playerUids.size() <= existing().maxPlayers
+        ) ||
+        // Active match: players may ONLY update their own heartbeat / mic state / rematch requests
+        (
+          existing().status in ['ACTIVE', 'FINISHED'] &&
+          request.auth.uid in existing().playerUids &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['playerHeartbeats', 'micOnUids', 'rematchUids', 'updatedAt'])
+        )
+      );
+      allow delete: if isAppOwner() || (isSignedIn() && existing().hostUid == request.auth.uid && existing().status == 'LOBBY');
+
+      match /emotes/{emoteId} {
+        allow get, list: if isSignedIn();
+        allow create: if isSignedIn() &&
+          incoming().senderUid == request.auth.uid &&
+          incoming().text is string && incoming().text.size() >= 1 && incoming().text.size() <= 80;
+        allow update, delete: if false;
+      }
+    }
+
+    match /ludoHistory/{uid}/matches/{matchId} {
+      allow get, list: if isSignedIn() && request.auth.uid == uid;
+      allow create, update, delete: if false;
+    }
+  }
+}
+

@@ -1,0 +1,58 @@
+
+name: Extract ZYRO ZIP
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download ZIP from Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/zyrozip
+
+          gh release download \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern "zyro-clean.zip" \
+            --dir /tmp/zyrozip
+
+          ZIP=$(find /tmp/zyrozip -name "zyro-clean.zip" -print -quit)
+          test -n "$ZIP"
+
+          mkdir -p /tmp/zyro-extracted
+          unzip -q "$ZIP" -d /tmp/zyro-extracted
+
+          shopt -s dotglob nullglob
+          ITEMS=(/tmp/zyro-extracted/*)
+
+          if [ "${#ITEMS[@]}" -eq 1 ] && [ -d "${ITEMS[0]}" ]; then
+            SRC="${ITEMS[0]}"
+          else
+            SRC="/tmp/zyro-extracted"
+          fi
+
+          cp -a "$SRC"/. "$GITHUB_WORKSPACE"/
+
+      - name: Save extracted project
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add -A
+
+          if git diff --cached --quiet; then
+            echo "No changes to save"
+          else
+            git commit -m "Extract original ZYRO project"
+            git push
+          fi

@@ -1,0 +1,6 @@
+{
+  "name": "ZYRO",
+  "description": "Social voice rooms, multiplayer games, messaging, events, CP halls, Families, and role-managed community platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

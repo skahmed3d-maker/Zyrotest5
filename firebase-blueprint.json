@@ -1,0 +1,341 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Private ZYRO account profile, progression, coins, privacy settings, and role metadata.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the user." },
+        "zyroId": { "type": "string", "description": "Unique ZYRO display identifier (e.g. Z104829)." },
+        "displayName": { "type": "string", "description": "Display name chosen during onboarding." },
+        "styledNameStyle": { "type": "string", "description": "Allowed fancy text style key." },
+        "bio": { "type": "string", "description": "Short user biography." },
+        "avatarEmoji": { "type": "string", "description": "Avatar badge emoji or marker." },
+        "gender": { "type": "string", "description": "User-selected gender label." },
+        "country": { "type": "string", "description": "User-selected region label." },
+        "customDpUri": { "type": "string", "description": "Selected photo picker URI preview." },
+        "backpackEntries": { "type": "array", "description": "Consumable backpack items encoded as id:qty." },
+        "doublePointsUntilMs": { "type": "integer", "description": "Epoch ms when 1-hour 2x points redeem card expires." },
+        "lastWeeklyClaimWeek": { "type": "string", "description": "ISO week key for weekly bonus claim." },
+        "chancePoints": { "type": "integer", "description": "ID progression points." },
+        "goldCoins": { "type": "integer", "description": "Current Gold coin balance." },
+        "paidCoinsLedgerTotal": { "type": "integer", "description": "Total website-verified paid coins." },
+        "grantCoinsLedgerTotal": { "type": "integer", "description": "Total Owner-granted coins." },
+        "familyCoins": { "type": "integer", "description": "Separate Family Shop currency earned from Family tasks." },
+        "ownedItemIds": { "type": "array", "description": "Owned cosmetic Shop item IDs." },
+        "equippedFrameId": { "type": "string", "description": "Equipped profile frame item ID." },
+        "equippedBubbleId": { "type": "string", "description": "Equipped chat bubble item ID." },
+        "equippedEntranceId": { "type": "string", "description": "Equipped room entrance item ID." },
+        "hideLocation": { "type": "boolean", "description": "Whether location is hidden." },
+        "invisibleMode": { "type": "boolean", "description": "Whether online activity is hidden." },
+        "vipActive": { "type": "boolean", "description": "Whether user has active VIP status." },
+        "loginStreak": { "type": "integer", "description": "Consecutive daily login streak." },
+        "lastDailyClaimDay": { "type": "string", "description": "Last daily reward claim date string (YYYY-MM-DD)." },
+        "role": { "type": "string", "enum": ["USER", "ADMIN", "OWNER"], "description": "Authoritative role." },
+        "banStatus": { "type": "string", "enum": ["NONE", "CHAT_BAN", "BAN_1D", "BAN_7D", "PERMANENT"], "description": "Moderation status." },
+        "cpPartnerZyroId": { "type": "string", "description": "Linked CP partner ZYRO ID if mutually linked." },
+        "familyId": { "type": "string", "description": "Joined Family ID." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "zyroId", "displayName", "styledNameStyle", "chancePoints", "goldCoins", "role", "banStatus", "createdAt", "updatedAt"]
+    },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Public non-PII profile projection respecting privacy and invisible settings.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "zyroId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "styledNameStyle": { "type": "string" },
+        "bio": { "type": "string" },
+        "avatarEmoji": { "type": "string" },
+        "gender": { "type": "string" },
+        "country": { "type": "string" },
+        "chancePoints": { "type": "integer" },
+        "idBadge": { "type": "string" },
+        "onlineVisible": { "type": "boolean" },
+        "activeRoomId": { "type": "string" },
+        "cpPartnerName": { "type": "string" },
+        "cpRingName": { "type": "string" },
+        "familyName": { "type": "string" },
+        "visibility": { "type": "string", "enum": ["PUBLIC"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "zyroId", "displayName", "visibility", "updatedAt"]
+    },
+    "Room": {
+      "title": "Room",
+      "description": "Voice, Action, Video, or Game Room (Temporary or permanent Advanced Room).",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "ownerZyroId": { "type": "string" },
+        "ownerName": { "type": "string" },
+        "title": { "type": "string" },
+        "announcement": { "type": "string" },
+        "category": { "type": "string", "enum": ["VOICE", "ACTION", "VIDEO", "GAME"] },
+        "permanent": { "type": "boolean" },
+        "level": { "type": "integer" },
+        "points": { "type": "integer" },
+        "partnerSeatEnabled": { "type": "boolean" },
+        "highQualityAudio": { "type": "boolean" },
+        "chatRestricted": { "type": "boolean" },
+        "redPacketsDisabled": { "type": "boolean" },
+        "bgStyle": { "type": "string" },
+        "roomDpEmoji": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "blockedUids": { "type": "array" },
+        "kickedEntries": { "type": "array" },
+        "memberPointsEntries": { "type": "array" },
+        "doublePointsUntilMs": { "type": "integer" },
+        "roomAdminUids": { "type": "array" },
+        "lockedSeatIndices": { "type": "array" },
+        "mutedSeatIndices": { "type": "array" },
+        "seatOccupantEntries": { "type": "array" },
+        "musicTitle": { "type": "string" },
+        "musicPlaying": { "type": "boolean" },
+        "selectedGame": { "type": "string" },
+        "gameMode": { "type": "string" },
+        "activeCount": { "type": "integer" },
+        "followersCount": { "type": "integer" },
+        "visibility": { "type": "string", "enum": ["PUBLIC"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "title", "category", "permanent", "level", "points", "visibility", "createdAt", "updatedAt"]
+    },
+    "RoomMessage": {
+      "title": "RoomMessage",
+      "description": "Chat, emoji, sticker, or gift announcement inside a room.",
+      "type": "object",
+      "properties": {
+        "senderUid": { "type": "string" },
+        "senderName": { "type": "string" },
+        "text": { "type": "string" },
+        "kind": { "type": "string", "enum": ["CHAT", "GIFT", "EMOJI", "STICKER", "SYSTEM"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderUid", "senderName", "text", "kind", "createdAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "1:1, Group, or Family conversation with first-contact limit enforcement.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "kind": { "type": "string", "enum": ["DIRECT", "GROUP", "FAMILY"] },
+        "memberUids": { "type": "array" },
+        "lastMessage": { "type": "string" },
+        "initiatorUid": { "type": "string" },
+        "firstContactCount": { "type": "integer" },
+        "recipientReplied": { "type": "boolean" },
+        "mutedByUids": { "type": "array" },
+        "blockedByUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "kind", "memberUids", "createdAt", "updatedAt"]
+    },
+    "ConversationMessage": {
+      "title": "ConversationMessage",
+      "description": "Message inside a conversation with denormalized memberUids.",
+      "type": "object",
+      "properties": {
+        "senderUid": { "type": "string" },
+        "senderName": { "type": "string" },
+        "text": { "type": "string" },
+        "mediaType": { "type": "string", "enum": ["TEXT", "VOICE", "PHOTO", "VIDEO", "STICKER"] },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderUid", "senderName", "text", "mediaType", "memberUids", "createdAt"]
+    },
+    "Movement": {
+      "title": "Movement",
+      "description": "Discover Movements social post with likes and moderation controls.",
+      "type": "object",
+      "properties": {
+        "authorUid": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorZyroId": { "type": "string" },
+        "caption": { "type": "string" },
+        "tag": { "type": "string" },
+        "visibility": { "type": "string", "enum": ["PUBLIC", "FRIENDS", "FAMILY"] },
+        "likesCount": { "type": "integer" },
+        "commentsCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorUid", "authorName", "caption", "visibility", "likesCount", "commentsCount", "createdAt", "updatedAt"]
+    },
+    "EventItem": {
+      "title": "EventItem",
+      "description": "Owner-managed live event with transparent milestones and non-wagering rewards.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "theme": { "type": "string" },
+        "description": { "type": "string" },
+        "rulesText": { "type": "string" },
+        "milestoneTarget": { "type": "integer" },
+        "rewardSummary": { "type": "string" },
+        "startLabel": { "type": "string" },
+        "endLabel": { "type": "string" },
+        "status": { "type": "string", "enum": ["PUBLISHED", "PAUSED", "DRAFT"] },
+        "visibility": { "type": "string", "enum": ["PUBLIC"] },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "theme", "description", "rulesText", "milestoneTarget", "rewardSummary", "status", "visibility", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "Family": {
+      "title": "Family",
+      "description": "ZYRO Family clan created by Diamond 4+ (30,000+ Chance) leaders for 12,800 Gold.",
+      "type": "object",
+      "properties": {
+        "leaderUid": { "type": "string" },
+        "leaderZyroId": { "type": "string" },
+        "name": { "type": "string" },
+        "crestEmoji": { "type": "string" },
+        "tagline": { "type": "string" },
+        "tag": { "type": "string" },
+        "activityPoints": { "type": "integer" },
+        "familyFund": { "type": "integer" },
+        "level": { "type": "integer" },
+        "visibility": { "type": "string", "enum": ["PUBLIC"] },
+        "memberCount": { "type": "integer" },
+        "totalPoints": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["leaderUid", "leaderZyroId", "name", "crestEmoji", "visibility", "memberCount", "totalPoints", "createdAt", "updatedAt"]
+    },
+    "ShopItem": {
+      "title": "ShopItem",
+      "description": "Owner-managed live Shop item (Gold or separate Family Coins).",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "category": { "type": "string", "enum": ["FRAMES", "ENTRANCES", "BACKGROUNDS", "BUBBLES", "RINGS", "CHESTS", "FAMILY_SHOP"] },
+        "emoji": { "type": "string" },
+        "description": { "type": "string" },
+        "currency": { "type": "string", "enum": ["GOLD", "FAMILY_COIN"] },
+        "price": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "category", "emoji", "description", "currency", "price", "active", "updatedAt"]
+    },
+    "CoinLedgerEntry": {
+      "title": "CoinLedgerEntry",
+      "description": "Separated ledger for Owner grants, verified official website QR purchases, demo in-app recharges, gift rebates, shop purchases, red packets, and family activities.",
+      "type": "object",
+      "properties": {
+        "targetUid": { "type": "string" },
+        "targetZyroId": { "type": "string" },
+        "amount": { "type": "integer" },
+        "sourceType": { "type": "string", "enum": ["OWNER_GRANT", "WEBSITE_QR_VERIFIED", "DAILY_REWARD", "ROOM_CREATION", "DEMO_INAPP_PURCHASE", "GIFT_REBATE", "FAMILY_CREATION", "SHOP_PURCHASE", "FAMILY_FUND_DONATION", "RED_PACKET", "FAMILY_TASK", "WEEKLY_BONUS"] },
+        "actorUid": { "type": "string" },
+        "reason": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["targetUid", "targetZyroId", "amount", "sourceType", "actorUid", "reason", "createdAt"]
+    },
+    "ReportItem": {
+      "title": "ReportItem",
+      "description": "Reporter Agent submission with AI evidence review and moderation action.",
+      "type": "object",
+      "properties": {
+        "reporterUid": { "type": "string" },
+        "targetZyroId": { "type": "string" },
+        "category": { "type": "string" },
+        "evidence": { "type": "string" },
+        "aiVerdict": { "type": "string" },
+        "recommendedAction": { "type": "string", "enum": ["PENDING", "NO_ACTION", "CHAT_BAN", "BAN_1D", "BAN_7D", "PERMANENT"] },
+        "status": { "type": "string", "enum": ["OPEN", "REVIEWED", "RESOLVED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterUid", "targetZyroId", "category", "evidence", "status", "recommendedAction", "createdAt", "updatedAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "Judge Agent, Reporter Agent, and Room Invitation Agent user notifications.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "agentType": { "type": "string", "enum": ["JUDGE", "REPORTER", "ROOM_INVITE"] },
+        "targetRoomId": { "type": "string" },
+        "readFlag": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "body", "agentType", "readFlag", "createdAt"]
+    },
+    "AuditLogEntry": {
+      "title": "AuditLogEntry",
+      "description": "Immutable Owner/Admin audit trail record.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string" },
+        "targetId": { "type": "string" },
+        "action": { "type": "string" },
+        "detail": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "targetId", "action", "detail", "createdAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Owner-granted Admin role registry entry.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "zyroId": { "type": "string" },
+        "permissions": { "type": "array" },
+        "grantedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "zyroId", "permissions", "grantedByUid", "createdAt"]
+    },
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "Server-referenced Owner identity, Recharge Website URL, maintenance mode, and live thresholds.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "ownerZyroId": { "type": "string" },
+        "rechargeWebsiteUrl": { "type": "string" },
+        "announcementBanner": { "type": "string" },
+        "maintenanceMode": { "type": "boolean" },
+        "roomLevel2Threshold": { "type": "integer" },
+        "giftPointMultiplier": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "#/entities/UserAccount" }, "description": "Private user account records isolated per user." },
+    "/publicProfiles/{userId}": { "schema": { "$ref": "#/entities/PublicProfile" }, "description": "Public non-PII profile projections." },
+    "/admins/{adminUid}": { "schema": { "$ref": "#/entities/AdminRecord" }, "description": "Trusted Admin role assignments managed only by Owner." },
+    "/appConfig/{docId}": { "schema": { "$ref": "#/entities/AppConfig" }, "description": "Authoritative app owner metadata and live Recharge Website URL." },
+    "/shopItems/{itemId}": { "schema": { "$ref": "#/entities/ShopItem" }, "description": "Owner-managed live Shop catalog across Gold and Family Coins." },
+    "/rooms/{roomId}": { "schema": { "$ref": "#/entities/Room" }, "description": "Publicly discoverable rooms across Voice, Action, Video, and Game types." },
+    "/rooms/{roomId}/messages/{messageId}": { "schema": { "$ref": "#/entities/RoomMessage" }, "description": "Room chat messages and gift announcements." },
+    "/rooms/{roomId}/auditLogs/{logId}": { "schema": { "$ref": "#/entities/AuditLogEntry" }, "description": "Per-room moderation and settings audit trail." },
+    "/conversations/{convId}": { "schema": { "$ref": "#/entities/Conversation" }, "description": "Direct, Group, and Family conversations." },
+    "/conversations/{convId}/messages/{msgId}": { "schema": { "$ref": "#/entities/ConversationMessage" }, "description": "Messages inside a conversation." },
+    "/movements/{postId}": { "schema": { "$ref": "#/entities/Movement" }, "description": "Discover Movements feed posts." },
+    "/events/{eventId}": { "schema": { "$ref": "#/entities/EventItem" }, "description": "Owner-managed live events and milestone rules." },
+    "/families/{familyId}": { "schema": { "$ref": "#/entities/Family" }, "description": "Families created by Diamond 4+ leaders for 12,800 Gold." },
+    "/coinLedger/{entryId}": { "schema": { "$ref": "#/entities/CoinLedgerEntry" }, "description": "Separated coin grant and reward audit ledger." },
+    "/reports/{reportId}": { "schema": { "$ref": "#/entities/ReportItem" }, "description": "Reporter Agent moderation queue." },
+    "/notifications/{notifId}": { "schema": { "$ref": "#/entities/NotificationItem" }, "description": "Judge, Reporter, and Room Invitation Agent notifications." },
+    "/auditLogs/{logId}": { "schema": { "$ref": "#/entities/AuditLogEntry" }, "description": "Global Owner/Admin audit logs." }
+  }
+}

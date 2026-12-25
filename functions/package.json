@@ -1,0 +1,15 @@
+{
+  "name": "zyro-payment-functions",
+  "description": "Secure HTTPS order creation, status polling, webhook verification, and owner manual credit API for ZYRO recharge website.",
+  "engines": {
+    "node": "22"
+  },
+  "main": "index.js",
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "firebase-admin": "^13.0.2",
+    "firebase-functions": "^6.2.0"
+  },
+  "private": true
+}
