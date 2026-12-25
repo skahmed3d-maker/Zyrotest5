@@ -1,0 +1,38 @@
+name: Build APK
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Files check
+        run: |
+          echo "Khaali files:"
+          find . -type f -empty -not -path './.git/*'
+          test -s app/build.gradle.kts || { echo "error: app folder repo ke andar sahi jagah nahi"; exit 1; }
+          test -s app/google-services.json || { echo "error: app/google-services.json missing"; exit 1; }
+      - name: Login wali key
+        run: echo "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" | base64 -d > debug.keystore
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.3.1
+          validate-wrappers: false
+      - name: APK build
+        run: |
+          set -o pipefail
+          gradle assembleDebug --stacktrace 2>&1 | tee build.log
+      - name: Error dikhao
+        if: failure()
+        run: |
+          test -f build.log && grep -E "^e:|error:|What went wrong|Could not" -A3 build.log | head -60
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zyro-apk
+          path: app/build/outputs/apk/debug/*.apk
